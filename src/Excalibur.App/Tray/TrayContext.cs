@@ -30,7 +30,7 @@ internal sealed class TrayContext : ApplicationContext
     private readonly bool _simulated;
     private readonly NotifyIcon _tray = new() { Text = AppName };
     private readonly TrayIconRenderer _icons = new();
-    private readonly ContextMenuStrip _menu = new() { Font = new Font("Segoe UI", 9f) };
+    private readonly ContextMenuStrip _menu = new() { Font = new Font("Segoe UI", 9.5f), MinimumSize = new Size(256, 0) };
     private static readonly (PowerMode Mode, string Label)[] PowerModes =
     [
         (PowerMode.Office, "Ofis modu"),
@@ -102,8 +102,8 @@ internal sealed class TrayContext : ApplicationContext
         if (snapshot is not null) SnapshotAfterFirstPoll(snapshot);
     }
 
-    // Room on the left for the renderer's pill in front of the checked item; the same on the right, so the text sits centred.
-    private static readonly Padding ItemPadding = new(ThemedMenuRenderer.TextInset, 6, ThemedMenuRenderer.TextInset, 6);
+    // Room on the left for the renderer's pill or icon; generous room on the right for wattage badges.
+    private static readonly Padding ItemPadding = new(ThemedMenuRenderer.TextInset, 7, 22, 7);
 
     private void BuildMenu()
     {
@@ -112,7 +112,8 @@ internal sealed class TrayContext : ApplicationContext
         _menu.Items.Add(new ToolStripSeparator());
         RebuildProfileItems();
         // Power mode (GPU power limit): a separate choice from the fan profile above.
-        _menu.Items.Add(new ToolStripSeparator());
+        var powerSep = new ToolStripSeparator { Tag = "section:power" };
+        _menu.Items.Add(powerSep);
         foreach (var (mode, label) in PowerModes)
         {
             var item = new ToolStripMenuItem(label) { Tag = mode };
@@ -122,16 +123,18 @@ internal sealed class TrayContext : ApplicationContext
         }
         _menu.Items.Add(new ToolStripSeparator());
         // The main window is the app; the quick panel is what a left click on the icon opens.
-        var open = new ToolStripMenuItem(OpenLabel, null, (_, _) => OpenMainWindow());
+        var open = new ToolStripMenuItem(OpenLabel, null, (_, _) => OpenMainWindow()) { Tag = "open" };
         open.Font = new Font(_menu.Font, FontStyle.Bold);
         _menu.Items.Add(open);
-        _menu.Items.Add("Hızlı panel", null, (_, _) => _panel.Popup());
+        _menu.Items.Add(new ToolStripMenuItem("Hızlı panel", null, (_, _) => _panel.Popup()) { Tag = "panel" });
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(new ToolStripMenuItem("Çıkış", null, (_, _) => { TrayLog.Write("exit: clicked"); _ = ExitAsync(); })
         {
+            Tag = "exit",
             ToolTipText = "Simgeyi, açık pencereyi ve arka plandaki fan servisini kapatır; fanları bilgisayarın kendi düzenine bırakır.",
         });
-        _menu.Items.Add(new ToolStripSeparator()); // empty tail: keeps the last card off the menu's bottom edge
+        var tailSep = new ToolStripSeparator { Tag = "tail" };
+        _menu.Items.Add(tailSep); // empty tail: keeps the last card off the menu's bottom edge
         _menu.ShowItemToolTips = true;
         // No image/check column: every text, the status line's too, starts at the same place (the pill is drawn by the renderer).
         _menu.ShowImageMargin = false;
@@ -139,12 +142,20 @@ internal sealed class TrayContext : ApplicationContext
         foreach (ToolStripItem item in _menu.Items)
         {
             if (item is ToolStripMenuItem) item.Padding = ItemPadding;
-            else if (item is ToolStripSeparator) { item.AutoSize = false; item.Height = 2 * ThemedMenuRenderer.CardPadding + 6; }
+            else if (item is ToolStripSeparator)
+            {
+                item.AutoSize = false;
+                item.Height = item.Tag switch
+                {
+                    "section:power" => 2 * ThemedMenuRenderer.CardPadding + 26,
+                    "tail" => ThemedMenuRenderer.CardPadding + 8,
+                    _ => 2 * ThemedMenuRenderer.CardPadding + 8,
+                };
+            }
         }
-        // The status line sits lower and close to the first card: more room above it, a short gap below it
-        // (the menu's own top padding is not honoured, so the item carries it).
-        _stateItem.Padding = new Padding(ItemPadding.Left, 12, ItemPadding.Right, 4);
-        _menu.Items[_menu.Items.IndexOf(_stateItem) + 1].Height = ThemedMenuRenderer.CardPadding + 1;
+        // The status line sits lower and close to the first card: more room above it, room below for the "FAN PROFİLİ" kicker.
+        _stateItem.Padding = new Padding(ItemPadding.Left, 10, ItemPadding.Right, 8);
+        _menu.Items[_menu.Items.IndexOf(_stateItem) + 1].Height = ThemedMenuRenderer.CardPadding + 26;
         _menu.Padding = new Padding(0, ThemedMenuRenderer.CardPadding + 4, 0, 0);
         _menu.Opening += (_, _) => { TrayLog.Write("menu: opening"); ApplyMenuTheme(); RenderMenu(); _ = RefreshProfilesAsync(); };
         _menu.ItemClicked += (_, e) => TrayLog.Write($"menu: item clicked '{e.ClickedItem?.Text}'");
