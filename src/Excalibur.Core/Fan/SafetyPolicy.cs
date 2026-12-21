@@ -58,6 +58,11 @@ public static class SafetyPolicy
 /// <see cref="SustainSeconds"/> in a row, or at <see cref="ImmediateC"/> on <see cref="ImmediateReadings"/> readings in a row.
 /// A 1-2 s boost spike to ~89 C (measured) therefore does not slam both fans to 100%, nor does a single
 /// MSR reading of 92-100 C: the CPU's own sensor jumps that far for a fraction of a second (2026-10-23).
+/// It lets go below <see cref="HotC"/>, except while it keeps coming back: when it engages within <see cref="RepeatWindow"/>
+/// of letting go (a game, a long load), it lets go only after <see cref="RepeatHold"/> below <see cref="RepeatReleaseC"/>.
+/// Under load the chips hover around 78-83 C and the rule went on and off ~212 times a day (history 2026-11-21..12-21),
+/// each time a few fan writes (ACPI 13 risk) and a fan going down and up again; held, ~130 a day, the fans steady at
+/// 100% in the game (+17 min a day), while a lone spike in light use still ends as soon as it is below 80 C.
 /// </summary>
 public sealed class HotTracker
 {
@@ -65,12 +70,17 @@ public sealed class HotTracker
     public const int ImmediateC = 92;
     public const double SustainSeconds = 3;
     public const int ImmediateReadings = 2;
+    public const int RepeatReleaseC = 78;
+    public static readonly TimeSpan RepeatHold = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan RepeatWindow = TimeSpan.FromSeconds(60);
 
     private readonly int _hotC;
     private readonly double _sustainSeconds;
     private readonly int? _immediateC;
     private DateTimeOffset? _hotSince;
     private int _immediate;
+    private bool _isHot, _repeat;
+    private DateTimeOffset? _belowSince, _lastRelease;
 
     /// <param name="immediateC">Null: only a sustained temperature is hot (<see cref="StartGrace"/>).</param>
     public HotTracker(int hotC = HotC, double sustainSeconds = SustainSeconds, int? immediateC = ImmediateC)
@@ -83,21 +93,46 @@ public sealed class HotTracker
     public bool Update(FanSnapshot raw, DateTimeOffset now)
     {
         int hottest = Math.Max(raw.CpuTempC, raw.GpuTempC);
+        if (_isHot && _repeat)
+        {
+            if (hottest >= RepeatReleaseC) _belowSince = null;
+            else _belowSince ??= now;
+            if (_belowSince is not { } below || now - below < RepeatHold) return true;
+            Release(now);
+            return false;
+        }
         if (hottest < _hotC)
         {
+            if (_isHot) Release(now);
             _hotSince = null;
             _immediate = 0;
             return false;
         }
         _hotSince ??= now;
         _immediate = hottest >= _immediateC ? _immediate + 1 : 0;
-        return _immediate >= ImmediateReadings || (now - _hotSince.Value).TotalSeconds >= _sustainSeconds - 0.5;
+        bool hot = _immediate >= ImmediateReadings || (now - _hotSince.Value).TotalSeconds >= _sustainSeconds - 0.5;
+        if (hot && !_isHot)
+        {
+            _isHot = true;
+            _repeat = _lastRelease is { } last && now - last <= RepeatWindow;
+            _belowSince = null;
+        }
+        return hot;
+    }
+
+    private void Release(DateTimeOffset now)
+    {
+        _isHot = _repeat = false;
+        _lastRelease = now;
+        _belowSince = _hotSince = null;
+        _immediate = 0;
     }
 
     public void Reset()
     {
-        _hotSince = null;
+        _hotSince = _belowSince = _lastRelease = null;
         _immediate = 0;
+        _isHot = _repeat = false;
     }
 }
 

@@ -185,6 +185,47 @@ public class HotTrackerTests
         Assert.True(h.Update(Snap(50, HotTracker.ImmediateC), T0.AddSeconds(1)));
     }
 
+    private static DateTimeOffset Hot(HotTracker h, DateTimeOffset from)
+    {
+        Assert.False(h.Update(Snap(82, 50), from));
+        Assert.False(h.Update(Snap(82, 50), from.AddSeconds(1)));
+        Assert.True(h.Update(Snap(82, 50), from.AddSeconds(2.6)));
+        return from.AddSeconds(2.6);
+    }
+
+    [Fact]
+    public void A_lone_hot_spell_lets_go_below_80C()
+    {
+        var h = new HotTracker();
+        var t = Hot(h, T0);
+        Assert.False(h.Update(Snap(79, 50), t.AddSeconds(1)));
+    }
+
+    [Fact]
+    public void Hot_again_within_a_minute_holds_until_5_s_below_78C()
+    {
+        var h = new HotTracker();
+        var t = Hot(h, T0);
+        Assert.False(h.Update(Snap(70, 50), t.AddSeconds(1))); // let go at t+1
+        t = Hot(h, t.AddSeconds(20));                            // back within 60 s: a game
+        Assert.True(h.Update(Snap(79, 50), t.AddSeconds(1)));   // under 80 but not under 78
+        Assert.True(h.Update(Snap(77, 50), t.AddSeconds(2)));   // below 78 from here
+        Assert.True(h.Update(Snap(79, 50), t.AddSeconds(3)));   // 78+ again: the 5 s start over
+        Assert.True(h.Update(Snap(77, 50), t.AddSeconds(4)));
+        Assert.True(h.Update(Snap(76, 50), t.AddSeconds(8)));
+        Assert.False(h.Update(Snap(76, 50), t.AddSeconds(9)));  // 5 s below 78
+    }
+
+    [Fact]
+    public void Hot_again_after_more_than_a_minute_is_a_lone_spell()
+    {
+        var h = new HotTracker();
+        var t = Hot(h, T0);
+        Assert.False(h.Update(Snap(70, 50), t.AddSeconds(1)));
+        t = Hot(h, t.AddSeconds(70));
+        Assert.False(h.Update(Snap(79, 50), t.AddSeconds(1)));
+    }
+
     [Fact]
     public void A_single_reading_at_the_immediate_threshold_is_not_hot()
     {
