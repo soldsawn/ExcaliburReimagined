@@ -25,6 +25,8 @@ internal sealed class DisplayPage : UserControl
     private readonly TextBlock _gpuError = InfoPage.Text("", "Caption", top: 4);
     private readonly TextBlock _gpuRestart = InfoPage.Text(
         "Fan denetleyicisinin ekran kartı sıcaklığını yeniden görmesi için bilgisayarı bir kez uyutup uyandırın ya da yeniden başlatın. O zamana kadar fanlar sıcaklığı NVIDIA sürücüsünden alır.", "Caption", top: 4);
+    private readonly TextBlock _gpuFromDiscrete = InfoPage.Text(
+        "Harici moddan Dahili'ye doğrudan geçilemez. Önce Hibrit'i seçin; bilgisayar yeniden başladıktan sonra Dahili'yi seçebilirsiniz.", "Caption", top: 4);
     private readonly Dictionary<GraphicsMode, RadioButton> _gpuButtons = [];
     private readonly FanConnection _connection;
     private bool _loading, _rendering;
@@ -71,7 +73,7 @@ internal sealed class DisplayPage : UserControl
                 InfoPage.Card("Ekran kartı modu",
                     _gpuNow,
                     GraphicsButtons(),
-                    _gpuError, _gpuRestart,
+                    _gpuFromDiscrete, _gpuError, _gpuRestart,
                     InfoPage.Text("• Hibrit: iki ekran kartı birlikte; NVIDIA kartı yalnız gerektiğinde çalışır. Önerilen.", "Caption", top: 6),
                     InfoPage.Text("• Dahili: yalnız Intel; NVIDIA kartı kapanır, pil daha uzun gider. HDMI çıkışı çalışmaz; HDMI kablosu takılınca kendiliğinden Hibrit'e dönülür.", "Caption", top: 2),
                     InfoPage.Text("• Harici: yalnız NVIDIA; oyunlarda en yüksek hız, pil daha kısa. Geçişte ve dönüşte bilgisayar yeniden başlar.", "Caption", top: 2)),
@@ -153,13 +155,16 @@ internal sealed class DisplayPage : UserControl
             : busy ? $"{GraphicsName(sw!.Target!.Value)} moduna geçiliyor, birkaç saniye sürer…"
             : sw is { RestartPending: true, Target: { } next } ? $"Şu an: {GraphicsName(mode)} · yeniden başlayınca {GraphicsName(next)}"
             : $"Şu an: {GraphicsName(mode)}";
+        // Started in Discrete, the BIOS takes Integrated only after a Hybrid restart (GraphicsSwitcher: graphics_discrete).
+        bool startedDiscrete = s?.GraphicsMode == GraphicsMode.Discrete;
         _rendering = true;
         foreach (var (m, b) in _gpuButtons)
         {
             b.IsChecked = m == shown;
-            b.IsEnabled = s?.GraphicsMode is not null && !busy;
+            b.IsEnabled = s?.GraphicsMode is not null && !busy && !(m == GraphicsMode.Integrated && startedDiscrete);
         }
         _rendering = false;
+        _gpuFromDiscrete.Visibility = startedDiscrete ? Visibility.Visible : Visibility.Collapsed;
         if (busy) ShowError(null);
         else if (sw?.ErrorCode is { } code) ShowError(GraphicsMessage(code, sw.Error));
         _gpuRestart.Visibility = sw?.RestartAdvised == true ? Visibility.Visible : Visibility.Collapsed;
