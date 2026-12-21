@@ -97,12 +97,13 @@ internal sealed class ProfilesPage : UserControl
         _later.Click += async (_, _) => await MoveSlotAsync(+1);
 
         _connection.Catalog.Changed += OnCatalogChanged;
-        _connection.Changed += UpdateLive;
+        _connection.Changed += OnStatus;
+        // The page is kept between visits: coming back shows the profile in use, unless an edit is unsaved.
         AttachedToVisualTree += async (_, _) =>
         {
             await _connection.RefreshProfilesAsync();
             RebuildList();
-            if (_draft is null) SelectExisting(_connection.Status?.Profile ?? "Balanced");
+            if (_draft is null || !Dirty) SelectExisting(_connection.Status?.Profile ?? "Balanced");
         };
         RebuildList();
         SelectExisting(_connection.Status?.Profile ?? "Balanced");
@@ -219,6 +220,17 @@ internal sealed class ProfilesPage : UserControl
         var points = OnGpuTab ? _draft.Gpu! : _draft.Cpu;
         _editor.Load(points, editable: !_draft.BuiltIn);
         UpdateLive();
+    }
+
+    private string? _profileInUse;
+
+    private void OnStatus()
+    {
+        UpdateLive();
+        // The profile in use can change elsewhere (Soğutma, the tray, a hotkey): keep "Şu an kullanılıyor" right.
+        if (_connection.Status?.Profile == _profileInUse) return;
+        _profileInUse = _connection.Status?.Profile;
+        UpdateButtons();
     }
 
     private void UpdateLive()
