@@ -21,6 +21,11 @@ public sealed record GuardianOptions
     /// </summary>
     public int HotEvaluations { get; init; } = 5;
     /// <summary>
+    /// The same while the service is in its <see cref="StartGrace"/> (about 18 s): there it keeps the fans slow through short heat on
+    /// purpose, and the guardian took the fans from a healthy service 5 times (2026-11-25..12-17), each time in the first minute.
+    /// </summary>
+    public int HotEvaluationsStarting { get; init; } = 10;
+    /// <summary>
     /// When hot, a fan running below this percent while the service holds the fans counts as the service misbehaving.
     /// Not 90: when the hot rule ends the GPU fan follows the CPU at 90%, which its RPM reads as 89%, while the
     /// guardian's slower sensor still sees 90+ C (7 false resets on 2026-10-23).
@@ -106,7 +111,7 @@ public sealed class GuardianMonitor(GuardianOptions? options = null)
         _hotCount = hot ? _hotCount + 1 : 0;
         bool slow = Slow(sensors.CpuAppliedPercent, heartbeat.Value.CpuTarget) || Slow(sensors.GpuAppliedPercent, heartbeat.Value.GpuTarget);
         bool cooledDown = _lastHandBack is not { } last || now - last >= _o.HotCooldown;
-        if (_hotCount >= _o.HotEvaluations && slow && cooledDown)
+        if (_hotCount >= (heartbeat.Value.Starting ? _o.HotEvaluationsStarting : _o.HotEvaluations) && slow && cooledDown)
         {
             _hotCount = 0;
             return new GuardianVerdict(GuardianAction.ResetToAuto,

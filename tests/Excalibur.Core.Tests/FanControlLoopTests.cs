@@ -207,12 +207,49 @@ public class FanControlLoopTests
         Assert.False(_loop.Status.HoldsFans);
 
         int writes = _hw.Writes.Count;
-        for (int i = 5; i <= 20; i++) TickAt(i);
+        for (int i = 5; i <= 9; i++) TickAt(i);
         Assert.Equal(writes, _hw.Writes.Count); // stays hands-off while faulted
 
-        _loop.ClearFault(T0.AddSeconds(21));
-        TickAt(22);
+        _loop.ClearFault(T0.AddSeconds(10));
+        TickAt(11);
         Assert.Equal(P(30), _hw.CpuTarget);
+    }
+
+    [Fact]
+    public void A_read_fault_ends_by_itself_after_10_good_readings_in_a_row()
+    {
+        // 2026-12-01 19:26:24: the sensors were unreadable just after a start and the fans stayed with the EC.
+        _loop.Start(Balanced, T0);
+        _hw.FailNextReads = 30;
+        for (int i = 1; i <= 30; i++) TickAt(i);
+        Assert.Equal(FanLoopMode.Faulted, _loop.Status.Mode);
+        for (int i = 31; i <= 39; i++) TickAt(i);
+        _hw.FailNextReads = 1; // one bad reading starts the count over
+        for (int i = 40; i <= 49; i++) TickAt(i);
+        Assert.Equal(FanLoopMode.Faulted, _loop.Status.Mode);
+        Assert.True(_hw.CpuTarget.IsAuto);
+        TickAt(50);
+        Assert.Equal(FanLoopMode.Running, _loop.Status.Mode);
+        Assert.Equal(P(30), _hw.CpuTarget);
+    }
+
+    [Fact]
+    public void A_write_fault_waits_for_the_user()
+    {
+        _loop.Start(Balanced, T0);
+        _hw.FailNextWrites = 2;
+        for (int i = 1; i <= 60; i++) TickAt(i);
+        Assert.Equal(FanLoopMode.Faulted, _loop.Status.Mode);
+    }
+
+    [Fact]
+    public void Starting_covers_the_first_minute_only()
+    {
+        var loop = new FanControlLoop(_hw);
+        Assert.False(loop.Starting(T0));
+        loop.Start(Balanced, T0);
+        Assert.True(loop.Starting(T0.AddSeconds(59)));
+        Assert.False(loop.Starting(T0.AddSeconds(60)));
     }
 
     [Fact]

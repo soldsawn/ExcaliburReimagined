@@ -91,6 +91,17 @@ public class FanHeartbeatTests
         File.Delete(_path);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)] // an older guardian takes any flag as holding the fans
+    public void Starting_is_carried_only_while_holding(bool holds, bool expected)
+    {
+        FanHeartbeat.Write(_path, new HeartbeatRecord(7, At, holds, 1234, Starting: true));
+        var read = FanHeartbeat.Read(_path)!.Value;
+        Assert.Equal((holds, expected), (read.HoldsFans, read.Starting));
+        File.Delete(_path);
+    }
+
     [Fact]
     public void A_40_byte_beat_reads_its_sensors_without_targets()
     {

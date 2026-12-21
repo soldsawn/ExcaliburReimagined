@@ -59,6 +59,11 @@ public sealed record FanLoopOptions
     public IReadOnlySet<string> WmiEcVersions { get; init; } = new HashSet<string>();
     public int MaxReadFailures { get; init; } = 3;
     public int MaxWriteFailures { get; init; } = 2;
+    /// <summary>
+    /// A fault from unreadable sensors ends by itself after this many good readings in a row (2026-12-01: WMI had no sensor class
+    /// after a start, and the fans stayed with the EC until the next start). A fault from failed writes waits for the user.
+    /// </summary>
+    public int ReadsToRecover { get; init; } = 10;
     /// <summary>Smaller changes than this are not written (the EC ramps anyway).</summary>
     public int MinWriteDelta { get; init; } = 4;
     /// <summary>
@@ -115,6 +120,8 @@ public sealed class FanControlLoop(IFanHardware hardware, FanLoopOptions? option
     private FanDecision? _applied;
     private string? _ecVersion;
     private int _readFailures, _writeFailures;
+    private bool _readFault;
+    private int _goodReads;
     private const int BusySkipsToLog = 10;
     private int _busySkips;
     private bool _holdsFans;
@@ -160,6 +167,12 @@ public sealed class FanControlLoop(IFanHardware hardware, FanLoopOptions? option
             if (published is not null) return published;
             lock (_gate) return Publish();
         }
+    }
+
+    /// <summary>Whether the first <see cref="StartGrace"/> after a start or wake is still running (for the guardian).</summary>
+    public bool Starting(DateTimeOffset now)
+    {
+        lock (_gate) return _mode == FanLoopMode.Running && _grace.Active(now);
     }
 
     private FanStatus Publish()
@@ -270,12 +283,17 @@ public sealed class FanControlLoop(IFanHardware hardware, FanLoopOptions? option
         lock (_gate)
         {
             if (_mode != FanLoopMode.Faulted) return;
-            _readFailures = _writeFailures = 0;
-            _mode = FanLoopMode.Running;
-            ResetSmoothing();
-            Log(now, "fault cleared");
+            Resume(now, "fault cleared");
             Publish();
         }
+    }
+
+    private void Resume(DateTimeOffset now, string why)
+    {
+        _readFailures = _writeFailures = 0;
+        _mode = FanLoopMode.Running;
+        ResetSmoothing();
+        Log(now, why);
     }
 
     public FanStatus Tick(DateTimeOffset now)
@@ -303,11 +321,18 @@ public sealed class FanControlLoop(IFanHardware hardware, FanLoopOptions? option
             catch (FanReadException ex)
             {
                 if (_mode == FanLoopMode.MonitorOnly) AdvanceTrial(null, now);
+                _goodReads = 0;
                 _readFailures++;
                 if (_readFailures == _options.MaxReadFailures && _mode == FanLoopMode.Running)
+                {
                     Fault(now, $"{_readFailures} unreadable snapshots ({ex.Message})");
+                    _readFault = true;
+                }
                 return Publish();
             }
+
+            if (_mode == FanLoopMode.Faulted && _readFault && ++_goodReads >= _options.ReadsToRecover)
+                Resume(now, $"sensors readable again ({_goodReads} readings); fault cleared");
 
             if (_mode != FanLoopMode.Running)
             {
@@ -428,6 +453,8 @@ public sealed class FanControlLoop(IFanHardware hardware, FanLoopOptions? option
     private void Fault(DateTimeOffset now, string why)
     {
         _mode = FanLoopMode.Faulted;
+        _readFault = false;
+        _goodReads = 0;
         Log(now, $"FAULT: {why}; handing fans to the EC");
         ForceAuto(now, "fault");
     }

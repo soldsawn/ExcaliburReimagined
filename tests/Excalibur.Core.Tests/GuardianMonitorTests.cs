@@ -163,6 +163,18 @@ public class GuardianMonitorTests
     }
 
     [Fact]
+    public void Slow_fans_in_the_services_start_grace_get_18_s()
+    {
+        // 2026-12-12 12:08:41: 9 s after a start, CPU 92 C, the service still at 44% / 40% on purpose.
+        for (int t = 0; t <= 18; t += 2)
+        {
+            var v = _g.Evaluate(Beat() with { CpuTarget = FanTarget.FromPercent(44), GpuTarget = FanTarget.FromPercent(40), Starting = true },
+                Sensors(cpuC: 92, gpuC: 36, cpu: 44, gpu: 40), true, S(t));
+            Assert.Equal(t == 18 ? GuardianAction.ResetToAuto : GuardianAction.None, v.Action);
+        }
+    }
+
+    [Fact]
     public void A_gpu_fan_following_the_cpu_at_90_is_not_slow()
     {
         // 2026-10-23 12:01:06: the hot rule had just ended, GPU fan at 90% read 89% from its RPM, guardian still saw 92 C.

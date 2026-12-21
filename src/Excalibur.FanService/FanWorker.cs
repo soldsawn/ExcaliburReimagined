@@ -149,7 +149,8 @@ public sealed class FanWorker(
         {
             var status = loop.Status;
             FanHeartbeat.Write(runtime.HeartbeatPath, new HeartbeatRecord(++_sequence, DateTimeOffset.Now, status.HoldsFans,
-                Environment.ProcessId, sensors, status.WritePath == FanWritePath.Wmi, read?.CpuTarget, read?.GpuTarget));
+                Environment.ProcessId, sensors, status.WritePath == FanWritePath.Wmi, read?.CpuTarget, read?.GpuTarget,
+                loop.Starting(DateTimeOffset.Now)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
