@@ -94,6 +94,25 @@ public sealed class FanWorker(
 
         if (_sequence % StatusLineEveryTicks == 0 && status.Snapshot is { } s)
             Log($"status {status.Mode} {status.Profile}: CPU {s.CpuTempC}C {s.CpuRpm}rpm {s.CpuTarget}, GPU {s.GpuTempC}C {s.GpuRpm}rpm {s.GpuTarget}");
+        LogWritesHourly(now, status.WritePath);
+    }
+
+    // How many fan targets the loop wrote in the last hour: each EC write can collide with Windows' EC driver (ACPI 13), so
+    // this is the measure of that risk (2026-12-22: ~236 an hour before the slow-down and hot-rule changes).
+    private DateTimeOffset? _writesSince;
+    private long _writesAtStart;
+
+    private void LogWritesHourly(DateTimeOffset now, FanWritePath path)
+    {
+        if (_writesSince is not { } since)
+        {
+            (_writesSince, _writesAtStart) = (now, loop.FanWrites);
+            return;
+        }
+        if (now - since < TimeSpan.FromHours(1)) return;
+        long writes = loop.FanWrites;
+        Log($"writes: {writes - _writesAtStart} fan writes ({(path == FanWritePath.Wmi ? "WMI" : "EC")}) since {since:HH:mm}");
+        (_writesSince, _writesAtStart) = (now, writes);
     }
 
     private void OnPower(bool suspending)

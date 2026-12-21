@@ -271,6 +271,33 @@ public class FanControlLoopTests
     }
 
     [Fact]
+    public void A_slowing_fan_is_written_8_points_and_10_s_at_a_time()
+    {
+        _loop.Start(Balanced, T0);
+        _hw.CpuTempC = 75;
+        for (int t = 1; t <= 20; t++) TickAt(t);
+        Assert.Equal(P(100), _hw.CpuTarget);
+        _hw.CpuTempC = 50;
+        var cpu = new List<(int Second, int Percent)>();
+        for (int t = 21; t <= 200; t++)
+        {
+            int before = _hw.Writes.Count;
+            TickAt(t);
+            cpu.AddRange(_hw.Writes.Skip(before).Where(w => w.Fan == FanId.Cpu && !w.Target.IsAuto).Select(w => (t, w.Target.Percent)));
+        }
+        // Falling demand is read 3 C hotter; a last step under 8 points is not written, so it settles within 8 of that.
+        int floor = Balanced.CpuCurve.Evaluate(50 + FanController.HysteresisC);
+        Assert.InRange(_hw.CpuTarget.Percent, floor, floor + 7);
+        int last = 100, lastAt = 20;
+        foreach (var (second, percent) in cpu)
+        {
+            Assert.True(last - percent >= 8, $"{last}% -> {percent}% at {second} s");
+            Assert.True(second - lastAt >= 10, $"{last}% -> {percent}% only {second - lastAt} s after the last write");
+            (last, lastAt) = (percent, second);
+        }
+    }
+
+    [Fact]
     public void Tiny_changes_are_not_written()
     {
         _loop.Start(Balanced, T0);

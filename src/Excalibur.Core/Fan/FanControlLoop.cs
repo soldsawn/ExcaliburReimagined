@@ -68,6 +68,13 @@ public sealed record FanLoopOptions
     public TimeSpan MinWriteInterval { get; init; } = TimeSpan.FromSeconds(5);
     /// <summary>A rise this big is written without waiting for <see cref="MinWriteInterval"/> (a load that just started).</summary>
     public int UrgentRise { get; init; } = 10;
+    /// <summary>
+    /// A fan slowing down is written only this many points at a time and <see cref="MinFallInterval"/> apart: in the history of
+    /// 2026-11-21..12-21 the gradual slow-down made 68% of the ~2,200 writes a day, and each EC write can collide with Windows'
+    /// own EC driver (ACPI 13). Running a little faster for longer costs ~1.4 points on average; rises are not held back.
+    /// </summary>
+    public int MinFallDelta { get; init; } = 8;
+    public TimeSpan MinFallInterval { get; init; } = TimeSpan.FromSeconds(10);
     public TimeSpan MaxManualDuration { get; init; } = TimeSpan.FromMinutes(10);
     /// <summary>How long after a start the curve, floors and hot rule ignore short spikes (<see cref="Fan.StartGrace"/>).</summary>
     public TimeSpan StartGrace { get; init; } = Fan.StartGrace.Length;
@@ -119,6 +126,10 @@ public sealed class FanControlLoop(IFanHardware hardware, FanLoopOptions? option
     private DateTimeOffset? _profileChangedAt;
     private readonly DateTimeOffset?[] _lastWrite = new DateTimeOffset?[2];
     private bool _userChanged;
+    private long _fanWrites;
+
+    /// <summary>Fan targets written by the control loop since this object was made (the service logs it hourly).</summary>
+    public long FanWrites => Interlocked.Read(ref _fanWrites);
 
     public const int MaxEvents = 50;
 
@@ -338,6 +349,7 @@ public sealed class FanControlLoop(IFanHardware hardware, FanLoopOptions? option
                     if (want.IsAuto) hardware.SetAutoUnread(fan);
                     else hardware.SetTarget(fan, want);
                     _lastWrite[(int)fan] = now;
+                    Interlocked.Increment(ref _fanWrites);
                     _busySkips = 0;
                 }
                 catch (FanBusyException)
@@ -408,8 +420,9 @@ public sealed class FanControlLoop(IFanHardware hardware, FanLoopOptions? option
         if (want.Percent == 100 && current.Percent != 100) return true;
         if (urgent) return want != current;
         if (want.Percent - current.Percent >= _options.UrgentRise) return true;
-        if (_lastWrite[(int)fan] is { } last && now - last < _options.MinWriteInterval) return false;
-        return Math.Abs(want.Percent - current.Percent) >= _options.MinWriteDelta;
+        bool falling = want.Percent < current.Percent;
+        if (_lastWrite[(int)fan] is { } last && now - last < (falling ? _options.MinFallInterval : _options.MinWriteInterval)) return false;
+        return Math.Abs(want.Percent - current.Percent) >= (falling ? _options.MinFallDelta : _options.MinWriteDelta);
     }
 
     private void Fault(DateTimeOffset now, string why)
