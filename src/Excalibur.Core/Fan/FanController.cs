@@ -21,7 +21,7 @@ public enum FanReason : byte
     Support = 2,
     /// <summary>Temperature fell; the fan slows down gradually instead of hunting.</summary>
     Holding = 3,
-    /// <summary>Raised to a safety floor (25% always, 80% from 70 C, 90% from 78 C).</summary>
+    /// <summary>Raised to a safety floor (25% always, 80% from 75 C, 90% from 80 C).</summary>
     SafetyFloor = 4,
     /// <summary>The hot rule: both fans 100%.</summary>
     Hot = 5,
@@ -40,7 +40,8 @@ public enum FanReason : byte
 ///   <item>rising demand is applied once it has lasted <see cref="RiseDelay"/>, and then only as far as the
 ///   lowest demand in that time: a 1-2 s burst (Windows waking up, 57 -> 66 C and back every 15-20 s,
 ///   2026-10-23) used to take the fan from 52% to 80% and back. The first decision, Cooling Boost and the
-///   safety policy are not delayed;</item>
+///   safety policy are not delayed. 6 s and <see cref="HysteresisC"/> 2 since 2026-12-22 (were 3 and 3): less noise in light use;
+///   with 1 C the fans went up and down more often;</item>
 ///   <item>falling demand is evaluated <see cref="HysteresisC"/> hotter, starts only once it has lasted
 ///   <see cref="FallDelay"/> and may drop at most <see cref="MaxDropPerSecond"/> per second: under load the
 ///   CPU dips for 3-5 s between bursts (72-75 -> 62-64 C, 2026-10-23), which took the fan from 97% to 82%
@@ -51,9 +52,9 @@ public enum FanReason : byte
 public sealed class FanController
 {
     public const int SupportOffset = 10;
-    public const int HysteresisC = 3;
+    public const int HysteresisC = 2;
     public const double MaxDropPerSecond = 2.5;
-    public static readonly TimeSpan RiseDelay = TimeSpan.FromSeconds(3);
+    public static readonly TimeSpan RiseDelay = TimeSpan.FromSeconds(6);
     public static readonly TimeSpan FallDelay = TimeSpan.FromSeconds(10);
 
     // Smoothed level per fan, null until the first decision (or after EcAuto).

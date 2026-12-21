@@ -17,10 +17,14 @@ public sealed record FanProfile(string Name, FanCurve CpuCurve, FanCurve GpuCurv
     // (with the rise delay) the CPU target changed 111 instead of 236 (Quiet) / 292 (Balanced) times an hour.
     // 62-70 C softened (2026-11-01, user decision): the CPU idles at 60-66 C (median 64 C over 8 days), where the old curves
     // were steepest; replayed on 92 h of history the idle CPU fan fell 48.5 -> 46.2% (Quiet, 47 instead of
-    // 50 speed changes an hour) and 57.5 -> 55.1% (Balanced, as many). A curve must not sit under the 70 C floor (80%).
-    public static FanProfile Quiet { get; } = Same("Quiet", FanCurve.Of((50, 28), (62, 32), (66, 38), (70, 80), (75, 100)));
+    // 50 speed changes an hour) and 57.5 -> 55.1% (Balanced, as many).
+    // The cliff to 80% at 70 C moved to 75 C (2026-12-22, user decision, with the floors): in Quiet the CPU sits at 62-69 C 63% of the
+    // time, at its foot. Replayed on 290 h of history with the RiseDelay and HysteresisC of that day, light use: CPU fan 52 -> 46%
+    // (Quiet) and 57 -> 54% (Balanced), half the time at 80%+, ~1 C warmer; at 80 C and above the fans run as before.
+    // A curve must not sit under the floors (80% from 75 C, 90% from 80 C).
+    public static FanProfile Quiet { get; } = Same("Quiet", FanCurve.Of((50, 28), (66, 36), (70, 50), (75, 80), (80, 100)));
 
-    public static FanProfile Balanced { get; } = Same("Balanced", FanCurve.Of((50, 40), (62, 45), (66, 52), (70, 80), (75, 100)));
+    public static FanProfile Balanced { get; } = Same("Balanced", FanCurve.Of((50, 40), (66, 48), (70, 60), (75, 82), (80, 100)));
 
     public static FanProfile Performance { get; } = Same("Performance", FanCurve.Of((50, 45), (55, 60), (60, 80), (65, 100)));
 

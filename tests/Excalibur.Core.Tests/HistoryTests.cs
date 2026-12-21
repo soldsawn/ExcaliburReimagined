@@ -225,8 +225,8 @@ public sealed class HistoryTests : IDisposable
     [Fact]
     public void The_loop_reports_floors_hot_and_curve_percent()
     {
-        // A flat 30% curve at 71 C; the floor from 70 C is 80%.
-        var hw = new FakeFanHardware { CpuTempC = 71, GpuTempC = 50 };
+        // A flat 30% curve at 76 C; the floor from 75 C is 80%.
+        var hw = new FakeFanHardware { CpuTempC = 76, GpuTempC = 50 };
         var loop = new FanControlLoop(hw, new FanLoopOptions { StartGrace = TimeSpan.Zero });
         var flat = new FanProfile("Flat", FanCurve.Flat(30), FanCurve.Flat(30));
         loop.Start(flat, T0);

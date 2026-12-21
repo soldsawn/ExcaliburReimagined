@@ -34,13 +34,13 @@ internal sealed class CurveChart : FrameworkElement
     internal bool ShowsStock => ShowStock;
     internal bool StockIsKnown => _status?.EcVersion is { } ec && StockTableEcVersions.Contains(ec);
     internal string StockLabel => StockIsKnown ? "Orijinal ayar" : "Orijinal ayar (G870 tablosu)";
-    // Safety floors: 25% always (30% through WMI), 80% from 70 C, 90% from 78 C, 100% when hot (>= 80 C for 3 s).
+    // Safety floors: 25% always (30% through WMI), 80% from 75 C, 90% from 80 C, 100% when hot (>= 80 C for 3 s).
     internal static readonly (int C, int P)[] Floors = FloorsFrom(SafetyPolicy.AbsoluteFloor);
 
     private static (int C, int P)[] FloorsFrom(int lowest) =>
     [
-        (MinC, lowest), (70, lowest), (70, 80), (78, 80),
-        (78, 90), (HotTracker.HotC, 90), (HotTracker.HotC, 100), (MaxC, 100),
+        (MinC, lowest), (75, lowest), (75, 80), (80, 80),
+        (80, 90), (HotTracker.HotC, 90), (HotTracker.HotC, 100), (MaxC, 100),
     ];
 
     private static readonly (int C, int P)[] WmiFloors = FloorsFrom(FanControlLoop.WmiFloor);

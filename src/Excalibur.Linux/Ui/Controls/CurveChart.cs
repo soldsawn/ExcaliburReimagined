@@ -31,11 +31,11 @@ internal sealed class CurveChart : Control
     internal bool ShowsStock => ShowStock;
     internal bool StockIsKnown => _status?.EcVersion is { } ec && StockTableEcVersions.Contains(ec);
     internal string StockLabel => StockIsKnown ? "Orijinal ayar" : "Orijinal ayar (G870 tablosu)";
-    // Safety floors: 25% always, 80% from 70 C, 90% from 78 C, 100% when hot (>= 80 C for 3 s).
+    // Safety floors: 25% always, 80% from 75 C, 90% from 80 C, 100% when hot (>= 80 C for 3 s).
     internal static readonly (int C, int P)[] Floors =
     [
-        (MinC, SafetyPolicy.AbsoluteFloor), (70, SafetyPolicy.AbsoluteFloor), (70, 80), (78, 80),
-        (78, 90), (HotTracker.HotC, 90), (HotTracker.HotC, 100), (MaxC, 100),
+        (MinC, SafetyPolicy.AbsoluteFloor), (75, SafetyPolicy.AbsoluteFloor), (75, 80), (80, 80),
+        (80, 90), (HotTracker.HotC, 90), (HotTracker.HotC, 100), (MaxC, 100),
     ];
     private static int Lowest => SafetyPolicy.AbsoluteFloor;
 

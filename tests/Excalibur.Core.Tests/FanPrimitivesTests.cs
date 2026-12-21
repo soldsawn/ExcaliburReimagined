@@ -59,10 +59,14 @@ public class FanCurveTests
         => Assert.Throws<ArgumentException>(() => FanCurve.Of((60, 40), (50, 60)));
 
     [Fact]
-    public void Built_in_profiles_never_undercut_stock_from_75C()
+    public void Built_in_profiles_never_undercut_stock_from_80C()
     {
         foreach (var p in FanProfile.BuiltIn.Where(p => !p.IsEcAuto))
-            Assert.True(p.CpuCurve.Evaluate(75) >= 95, $"{p.Name} gives {p.CpuCurve.Evaluate(75)}% at 75C");
+        {
+            // From 75 C until 2026-12-22 (user decision): Quiet and Balanced now run at 80-96% over 75-79 C, the stock EC at ~95%.
+            Assert.True(p.CpuCurve.Evaluate(80) >= 95, $"{p.Name} gives {p.CpuCurve.Evaluate(80)}% at 80C");
+            Assert.True(p.CpuCurve.Evaluate(75) >= 80, $"{p.Name} gives {p.CpuCurve.Evaluate(75)}% at 75C");
+        }
     }
 }
 

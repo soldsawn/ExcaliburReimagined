@@ -27,9 +27,9 @@ public class FanControllerTests
     public void A_rise_is_applied_once_it_has_lasted_the_rise_delay()
     {
         _c.Decide(Snap(50, 45), Balanced, T0);
-        for (int t = 1; t <= 3; t++)
+        for (int t = 1; t <= 6; t++)
             Assert.Equal(P(30), _c.Decide(Snap(65, 45), Balanced, T0.AddSeconds(t)).Cpu);
-        Assert.Equal(P(85), _c.Decide(Snap(65, 45), Balanced, T0.AddSeconds(4)).Cpu);
+        Assert.Equal(P(85), _c.Decide(Snap(65, 45), Balanced, T0.AddSeconds(7)).Cpu);
     }
 
     [Fact]
@@ -47,9 +47,8 @@ public class FanControllerTests
     {
         _c.Decide(Snap(50, 45), Balanced, T0);
         _c.Decide(Snap(60, 45), Balanced, T0.AddSeconds(1));
-        _c.Decide(Snap(65, 45), Balanced, T0.AddSeconds(2));
-        _c.Decide(Snap(65, 45), Balanced, T0.AddSeconds(3));
-        Assert.Equal(P(60), _c.Decide(Snap(65, 45), Balanced, T0.AddSeconds(4)).Cpu);
+        for (int t = 2; t <= 6; t++) _c.Decide(Snap(65, 45), Balanced, T0.AddSeconds(t));
+        Assert.Equal(P(60), _c.Decide(Snap(65, 45), Balanced, T0.AddSeconds(7)).Cpu);
     }
 
     [Fact]
@@ -119,9 +118,9 @@ public class SafetyPolicyTests
     }
 
     [Theory]
-    [InlineData(69, 30)]
-    [InlineData(71, 80)]
-    [InlineData(79, 90)]
+    [InlineData(74, 30)]
+    [InlineData(75, 80)]
+    [InlineData(80, 90)]
     public void Temperature_floors_raise_a_slow_fan(int cpuC, int expectedMin)
     {
         var d = SafetyPolicy.Apply(Snap(cpuC, 45), new FanDecision(P(30), P(30)), hot: false, out _);
@@ -253,32 +252,32 @@ public class FloorTrackerTests
         // 2026-10-24 18:30:23: 60 C, a 2 s boost spike, 60 C again.
         var f = new FloorTracker();
         Assert.Equal(60, FloorFor(f, 60, 0));
-        Assert.Equal(60, FloorFor(f, 71, 1));
-        Assert.Equal(60, FloorFor(f, 72, 2));
+        Assert.Equal(60, FloorFor(f, 76, 1));
+        Assert.Equal(60, FloorFor(f, 77, 2));
         Assert.Equal(60, FloorFor(f, 60, 3));
     }
 
     [Fact]
-    public void Three_seconds_over_70C_raises_the_floor_and_a_fall_releases_it()
+    public void Three_seconds_from_75C_raises_the_floor_and_a_fall_releases_it()
     {
         var f = new FloorTracker();
         FloorFor(f, 60, 0);
-        Assert.Equal(60, FloorFor(f, 71, 1));
-        Assert.Equal(60, FloorFor(f, 71, 2));
-        Assert.Equal(60, FloorFor(f, 72, 3));
-        Assert.Equal(80, FloorFor(f, 72, 4));
+        Assert.Equal(60, FloorFor(f, 76, 1));
+        Assert.Equal(60, FloorFor(f, 76, 2));
+        Assert.Equal(60, FloorFor(f, 77, 3));
+        Assert.Equal(80, FloorFor(f, 77, 4));
         Assert.Equal(60, FloorFor(f, 62, 5));
     }
 
     [Fact]
-    public void The_78C_floor_waits_the_same_way()
+    public void The_80C_floor_waits_the_same_way()
     {
         var f = new FloorTracker();
-        FloorFor(f, 72, 0);
-        Assert.Equal(80, FloorFor(f, 79, 1));
-        Assert.Equal(80, FloorFor(f, 79, 2));
-        Assert.Equal(80, FloorFor(f, 79, 3));
-        Assert.Equal(90, FloorFor(f, 79, 4));
+        FloorFor(f, 76, 0);
+        Assert.Equal(80, FloorFor(f, 81, 1));
+        Assert.Equal(80, FloorFor(f, 81, 2));
+        Assert.Equal(80, FloorFor(f, 81, 3));
+        Assert.Equal(90, FloorFor(f, 81, 4));
     }
 }
 

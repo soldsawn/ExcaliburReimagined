@@ -146,13 +146,15 @@ public class FanControlLoopTests
         TickAt(1);
         Assert.Equal(P(60), _hw.CpuTarget);
         _hw.CpuTempC = 68; // a load starts; the filter lets 3 C through per second: 63 C = 75% at the first tick
-        for (int t = 2; t <= 4; t++)
+        for (int t = 2; t <= 7; t++)
         {
             TickAt(t);
             Assert.Equal(P(60), _hw.CpuTarget); // the rise delay
         }
-        TickAt(5); // the lowest demand of the last 3 s (75%), 1 s after the last write, without the 5 s interval
+        TickAt(8); // the lowest demand of the last 6 s
         Assert.Equal(P(75), _hw.CpuTarget);
+        TickAt(9); // 66 C = 87%, 1 s after the last write, without the 5 s interval
+        Assert.Equal(P(87), _hw.CpuTarget);
     }
 
     [Fact]
@@ -167,7 +169,8 @@ public class FanControlLoopTests
         TickAt(2);
         Assert.True(_hw.CpuTarget.Percent >= 69, $"dropped to {_hw.CpuTarget} at once");
         for (int i = 3; i <= 40; i++) TickAt(i);
-        Assert.Equal(P(50), _hw.CpuTarget); // eased down to Quiet read 3 C hotter (falling hysteresis): 61 C = 50%
+        // Eased down to Quiet read HysteresisC hotter (60 C = 45%); a last step under 8 points is not written.
+        Assert.InRange(_hw.CpuTarget.Percent, 45, 52);
     }
 
     [Fact]
