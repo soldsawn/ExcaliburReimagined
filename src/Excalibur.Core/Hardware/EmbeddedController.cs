@@ -22,6 +22,14 @@ public sealed class EmbeddedController : IDisposable
     private const ushort CommandPort = 0x66;
     private const byte StatusObf = 0x01; // output buffer full (data ready to read)
     private const byte StatusIbf = 0x02; // input buffer full (controller still busy)
+    private const byte StatusBurst = 0x10; // Windows' EC driver holds the controller in burst mode
+    private const byte StatusSciEvt = 0x20; // an EC event is pending; Windows' driver is about to query it
+    // Windows' own transactions run in burst mode and between their bytes the status reads 0x10 or 0x18 (OBF = IBF = 0):
+    // 2,803 of 5.7 million status reads in 2 minutes looked idle that way (EcProbe statuswatch, 2026-12-22), and every
+    // ACPI 13 since 0.2.3 fell 5.00 s after one of our writes. One idle-looking read can also fall in the ~12 µs after
+    // Windows' burst-enable command is taken and before BURST is set, so the bus must look idle this long in a row; Windows'
+    // transactions are 0.2-1.2 ms apart from each other by hundreds of ms, so this costs nothing.
+    private static readonly TimeSpan IdleSpan = TimeSpan.FromMilliseconds(0.2);
     private const byte CmdRead = 0x80;   // RD_EC
     private const byte CmdWrite = 0x81;  // WR_EC
 
@@ -159,6 +167,12 @@ public sealed class EmbeddedController : IDisposable
     }
 
     /// <summary>
+    /// Raw EC status byte without the EC lock: reading port 0x66 has no side effect, so it can watch what Windows' own
+    /// EC driver does (bit4 = BURST, bit5 = SCI_EVT) without holding up the service. Diagnostic only.
+    /// </summary>
+    public byte PeekStatus() => ReadPort(CommandPort);
+
+    /// <summary>
     /// One read transaction with a status trace after every step, for diagnosing
     /// failed handshakes. Does not retry or recover. Read-only (command 0x80).
     /// </summary>
@@ -208,18 +222,33 @@ public sealed class EmbeddedController : IDisposable
         return ReadPort(DataPort);
     }
 
+    /// <summary>
+    /// Whether a status byte lets us start a transaction: no byte waiting either way, and Windows' EC driver neither in burst
+    /// mode nor about to query an event. The CMD bit (0x08) is not looked at: it stays set after Windows' last command.
+    /// </summary>
+    public static bool LooksIdle(byte status) => (status & (StatusObf | StatusIbf | StatusBurst | StatusSciEvt)) == 0;
+
     // Wait for the controller to go idle before a transaction. A pending output byte is
     // most likely the reply Windows' own EC driver is waiting for (e.g. a battery read);
     // taking it makes Windows time out (ACPI event 13) or read garbage, and a garbage
     // battery charge shuts the machine down as "critical battery". So when the bus is not
-    // idle within StatusTimeout, skip this operation (EcBusyException; the caller tries again
-    // later) and only drain a byte that has been sitting there for StaleAfter.
+    // idle (LooksIdle for IdleSpan) within StatusTimeout, skip this operation (EcBusyException;
+    // the caller tries again later). Only after StaleAfter of that is it taken as stuck: a byte
+    // left there is drained, and a BURST or SCI_EVT bit that never clears no longer holds us back
+    // (else fan writes, the guardian's hand-back included, would stop for good).
     private void Resync()
     {
         var sw = Stopwatch.StartNew();
+        TimeSpan? idleFrom = null;
         while (sw.Elapsed < StatusTimeout)
         {
-            if ((ReadPort(CommandPort) & (StatusObf | StatusIbf)) == 0)
+            if (!LooksIdle(ReadPort(CommandPort)))
+            {
+                idleFrom = null;
+                continue;
+            }
+            idleFrom ??= sw.Elapsed;
+            if (sw.Elapsed - idleFrom.Value >= IdleSpan)
             {
                 _busySince = null;
                 return;
@@ -230,6 +259,7 @@ public sealed class EmbeddedController : IDisposable
         if (now - _busySince < StaleAfter)
             throw new EcBusyException("The EC bus is busy (another driver's transaction); the operation was skipped.");
         _busySince = null;
+        EcTrace.Report?.Invoke($"ec: bus not idle for {StaleAfter.TotalSeconds:F0} s (status 0x{ReadPort(CommandPort):X2}); taken as stuck, going ahead");
         for (int i = 0; i < 32 && (ReadPort(CommandPort) & StatusObf) != 0; i++)
             _ = ReadPort(DataPort);
     }

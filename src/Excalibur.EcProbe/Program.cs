@@ -120,6 +120,9 @@ if (mode.Equals("fanstate", StringComparison.OrdinalIgnoreCase))
 if (mode.Equals("fanreset", StringComparison.OrdinalIgnoreCase))
     return FanReset(modulePath, haveWmi);
 
+if (mode.Equals("statuswatch", StringComparison.OrdinalIgnoreCase))
+    return StatusWatch(modulePath, haveWmi, args.Length > 2 && int.TryParse(args[2], out int sw) ? sw : 120);
+
 if (mode.Equals("fanfloor-test", StringComparison.OrdinalIgnoreCase))
     return FanFloorTest(modulePath, haveWmi, gpu: false);
 
@@ -923,6 +926,87 @@ static int LedZones()
     }
     finally { light.Set(Excalibur.Core.Lighting.LightZone.Keyboard, Excalibur.Core.Lighting.LightSetting.Off); }
     Console.WriteLine("Done; the light is off (the light key turns it back on).");
+    return 0;
+}
+
+// --- statuswatch: what Windows' EC driver does on the bus (ACPI 13 hunt, 2026-12-22). Reads only the status port
+//     (0x66, no side effect, no EC lock) as fast as it can; a second thread makes a WMI 0x0200 call every 2 s like the
+//     service. Reports how often BURST (0x10) / SCI_EVT (0x20) are set, how often the bus looks idle to Resync
+//     (OBF = IBF = 0) while BURST is set, and the same right after each WMI call returns (where 0.2.3 writes). ---
+static int StatusWatch(string modulePath, bool haveWmi, int seconds)
+{
+    using var ec = EmbeddedController.Open(modulePath);
+    var wmi = new GmWmiGateway();
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    var wmiEnds = new System.Collections.Concurrent.ConcurrentQueue<double>();
+    var stop = new CancellationTokenSource();
+    var caller = new Thread(() =>
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            if (haveWmi)
+            {
+                try { wmi.TryExecute(SmiCommand.Get(0x0200)); } catch (Exception) { }
+                wmiEnds.Enqueue(clock.Elapsed.TotalMilliseconds);
+            }
+            stop.Token.WaitHandle.WaitOne(2000);
+        }
+    }) { IsBackground = true };
+    caller.Start();
+
+    var samples = new List<(double Ms, byte St)>(1 << 20);
+    byte last = 0xFF;
+    long total = 0, burst = 0, sci = 0, idleLooking = 0, idleButBurst = 0, idleButSci = 0;
+    var episodes = new List<(double Start, double End, byte Flags)>();
+    double? epStart = null; byte epFlags = 0;
+    while (clock.Elapsed.TotalSeconds < seconds)
+    {
+        byte st = ec.PeekStatus();
+        double ms = clock.Elapsed.TotalMilliseconds;
+        total++;
+        bool b = (st & 0x10) != 0, s = (st & 0x20) != 0, idle = (st & 0x03) == 0;
+        if (b) burst++;
+        if (s) sci++;
+        if (idle) { idleLooking++; if (b) idleButBurst++; if (s) idleButSci++; }
+        if (b || s) { epStart ??= ms; epFlags |= (byte)(st & 0x30); }
+        else if (epStart is { } start) { episodes.Add((start, ms, epFlags)); epStart = null; epFlags = 0; }
+        if (st != last) { samples.Add((ms, st)); last = st; }
+    }
+    stop.Cancel();
+    caller.Join();
+
+    var sb = new StringBuilder();
+    void Say(string x) { Console.WriteLine(x); sb.AppendLine(x); }
+    double rate = total / clock.Elapsed.TotalSeconds;
+    Say($"# statuswatch {seconds} s, {total} status reads ({rate:F0}/s), {samples.Count} changes");
+    Say($"  BURST set: {burst} reads ({100.0 * burst / total:F3} %), SCI_EVT set: {sci} ({100.0 * sci / total:F3} %)");
+    Say($"  looks idle to Resync (OBF=IBF=0): {idleLooking}; of those BURST set: {idleButBurst}, SCI_EVT set: {idleButSci}");
+    Say($"  BURST/SCI episodes: {episodes.Count}");
+    foreach (var e in episodes.Take(60))
+        Say($"    {e.Start / 1000,9:F3} s  {e.End - e.Start,8:F2} ms  {(((e.Flags & 0x10) != 0) ? "BURST " : "")}{(((e.Flags & 0x20) != 0) ? "SCI_EVT" : "")}");
+    // Right after each WMI call: was BURST/SCI_EVT set in the first 0-5 ms and 5-50 ms (where a 0.2.3 write lands)?
+    var ends = wmiEnds.ToArray();
+    int near = 0, mid = 0;
+    foreach (double end in ends)
+    {
+        if (episodes.Any(e => e.End >= end && e.Start <= end + 5)) near++;
+        else if (episodes.Any(e => e.End >= end + 5 && e.Start <= end + 50)) mid++;
+    }
+    Say($"  WMI 0x0200 calls: {ends.Length}; BURST/SCI within 0-5 ms after return: {near}, within 5-50 ms: {mid}");
+    // Spacing of episodes, to see Windows' own periodic EC traffic (the 5 s thermal poll?).
+    var gaps = episodes.Zip(episodes.Skip(1), (a, c) => (c.Start - a.Start) / 1000).Where(g => g > 0.05).ToList();
+    if (gaps.Count > 0)
+        Say($"  gaps between episodes (s): {string.Join(" ", gaps.Take(80).Select(g => g.ToString("F2")))}");
+
+    string dir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "analysis", "ec"));
+    Directory.CreateDirectory(dir);
+    string file = Path.Combine(dir, $"statuswatch-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
+    sb.AppendLine("# status changes (ms, status)");
+    foreach (var (ms, st) in samples) sb.AppendLine($"{ms:F3} 0x{st:X2}");
+    sb.AppendLine("# WMI call ends (ms)");
+    foreach (double end in ends) sb.AppendLine($"{end:F3}");
+    File.WriteAllText(file, sb.ToString());
+    Console.WriteLine($"Saved: {file}");
     return 0;
 }
 
