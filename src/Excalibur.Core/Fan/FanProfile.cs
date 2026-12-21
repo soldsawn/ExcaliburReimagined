@@ -21,10 +21,10 @@ public sealed record FanProfile(string Name, FanCurve CpuCurve, FanCurve GpuCurv
     // The cliff to 80% at 70 C moved to 75 C (2026-12-22, user decision, with the floors): in Quiet the CPU sits at 62-69 C 63% of the
     // time, at its foot. Replayed on 290 h of history with the RiseDelay and HysteresisC of that day, light use: CPU fan 52 -> 46%
     // (Quiet) and 57 -> 54% (Balanced), half the time at 80%+, ~1 C warmer; at 80 C and above the fans run as before.
-    // A curve must not sit under the floors (80% from 75 C, 90% from 80 C).
-    public static FanProfile Quiet { get; } = Same("Quiet", FanCurve.Of((50, 28), (66, 36), (70, 50), (75, 80), (80, 100)));
+    // A curve must not sit under the floors (80% from 75 C, 90% from 80 C), and from 75 C not under the stock EC (~95%).
+    public static FanProfile Quiet { get; } = Same("Quiet", FanCurve.Of((50, 28), (66, 36), (70, 50), (75, 95), (80, 100)));
 
-    public static FanProfile Balanced { get; } = Same("Balanced", FanCurve.Of((50, 40), (66, 48), (70, 60), (75, 82), (80, 100)));
+    public static FanProfile Balanced { get; } = Same("Balanced", FanCurve.Of((50, 40), (66, 48), (70, 60), (75, 95), (80, 100)));
 
     public static FanProfile Performance { get; } = Same("Performance", FanCurve.Of((50, 45), (55, 60), (60, 80), (65, 100)));
 
