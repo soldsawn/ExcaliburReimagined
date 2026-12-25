@@ -374,7 +374,7 @@ internal sealed class PowerPage : UserControl
         GraphicsMode? shown = busy || sw?.RestartPending == true ? sw!.Target : s?.GraphicsMode;
         _graphicsNow.Text = s is null ? "Fan servisine bağlanılamıyor; mod okunamadı."
             : s.GraphicsMode is not { } mode
-                ? File.Exists("/dev/excalibur_ec") ? "Mod henüz okunmadı ya da bu bilgisayar bildirmiyor." : "Ekran kartı modu yalnız .deb paketiyle (uygulamanın modülüyle) değiştirilebilir."
+                ? File.Exists("/dev/excalibur_ec") ? "Mod henüz okunmadı ya da bu bilgisayar bildirmiyor." : "Ekran kartı modu yalnız excalibur_ec modülüyle (.deb / .rpm / install.sh) değiştirilebilir."
             : busy ? $"{GraphicsTexts.Name(sw!.Target!.Value)} moduna geçiliyor…"
             : sw is { RestartPending: true, Target: { } next } ? $"Şu an: {GraphicsTexts.Name(mode)} · yeniden başlayınca {GraphicsTexts.Name(next)}"
             : $"Şu an: {GraphicsTexts.Name(mode)}";

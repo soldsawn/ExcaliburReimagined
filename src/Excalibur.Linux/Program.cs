@@ -497,7 +497,7 @@ switch (rest.FirstOrDefault()?.ToLowerInvariant())
             var st = Ask(new FanRequest("status"))?.Status;
             Console.WriteLine(st?.GraphicsMode is { } now
                 ? $"Ekran kartı modu: {GraphicsTexts.Name(now)}"
-                : "Ekran kartı modu okunamadı (yalnız .deb paketinin modülüyle, açılıştan ~10 sn sonra okunur).");
+                : "Ekran kartı modu okunamadı (yalnız excalibur_ec modülüyle, açılıştan ~10 sn sonra okunur).");
             Console.WriteLine("Değiştirmek için: exr gpu hibrit | harici");
             return st?.GraphicsMode is null ? 1 : 0;
         }
