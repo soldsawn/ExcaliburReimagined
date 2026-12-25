@@ -2,7 +2,7 @@ Excalibur Reimagined — Linux
 
 Casper Excalibur için fan kontrolü, güç modu, işlemci/ekran kartı watt sınırları, klavye aydınlatması, pil durumu ve geçmiş:
 - Fan profilleri (Sessiz, Dengeli, Performans, Orijinal ve özel profiller), Windows sürümüyle aynı güvenlik kuralları
-  (fan en az %25; 70 °C'de en az %80, 78 °C'de %90; 80 °C'de 3 sn sürerse %100).
+  (fan en az %25; 75 °C'de en az %80, 80 °C'de %90; 80 °C'de 3 sn sürerse %100).
 - Güç modları (Ofis, Oyun, Yüksek performans; pilde otomatik Ofis kilidi) ve şarja/pile göre otomatik geçiş.
   Linux'ta güç modu şimdilik ekran kartının watt tavanını değiştirmez (Windows'ta değiştirir); ekran kartı için
   "exr gpu-limit" kullanın.
