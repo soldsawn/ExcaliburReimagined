@@ -57,8 +57,23 @@ internal sealed class LinuxEc : IDisposable
                 : "EC erişim modülü (excalibur_ec veya ec_sys) yüklü değil. Fedora'da ec_sys çekirdekte yoktur; "
                     + "paketi (.rpm / .deb) kurun veya install.sh ile excalibur_ec modülünü yükleyin.";
         if (File.Exists(WriteSupportPath) && File.ReadAllText(WriteSupportPath).Trim() is not ("Y" or "1"))
-            return "ec_sys yazma kapalı yüklenmiş. Düzeltmek için: sudo modprobe -r ec_sys && sudo modprobe ec_sys write_support=1";
+            return EcSysBuiltIn()
+                ? "ec_sys bu çekirdeğe gömülü ve yazması kapalı; modprobe ile açılamaz. Uygulamanın kendi modülünü kurun: dkms ile "
+                    + "çekirdek başlıklarını (Debian/Ubuntu: linux-headers-$(uname -r)) kurup paketi yeniden kurun. Ya da çekirdek "
+                    + "başlatma satırına ec_sys.write_support=1 ekleyip bilgisayarı yeniden başlatın."
+                : "ec_sys yazma kapalı yüklenmiş. Düzeltmek için: sudo modprobe -r ec_sys && sudo modprobe ec_sys write_support=1";
         return null;
+    }
+
+    /// <summary>Part of the kernel (Debian 13), so modprobe can neither remove it nor change its write switch.</summary>
+    private static bool EcSysBuiltIn()
+    {
+        try
+        {
+            string kver = File.ReadAllText("/proc/sys/kernel/osrelease").Trim();
+            return File.ReadLines($"/lib/modules/{kver}/modules.builtin").Any(l => l.EndsWith("/ec_sys.ko", StringComparison.Ordinal));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private static bool ModuleInstalled()
