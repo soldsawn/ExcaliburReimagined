@@ -101,6 +101,10 @@ else
 fi
 
 if command -v dkms >/dev/null 2>&1; then
+  # Every registered version goes first: an earlier package's source leaves with it, and a reinstall builds again.
+  for ver in $(dkms status -m excalibur-ec 2>/dev/null | sed -n 's|^excalibur-ec/\([^,:]*\).*|\1|p' | sort -u); do
+    dkms remove -m excalibur-ec -v "$ver" --all >/dev/null 2>&1 || true
+  done
   dkms add -m excalibur-ec -v %{version} >/dev/null 2>&1 || true
   if [ "$SB" = yes ]; then
     dkms install -m excalibur-ec -v %{version} && BUILT=yes || BUILT=no
@@ -156,9 +160,10 @@ if [ "$1" -eq 0 ]; then
   fi
   [ -x /opt/%{app}/%{app} ] && /opt/%{app}/%{app} release >/dev/null 2>&1 || true
   modprobe -r excalibur_ec >/dev/null 2>&1 || true
-fi
-if command -v dkms >/dev/null 2>&1; then
-  dkms remove -m excalibur-ec -v %{version} --all >/dev/null 2>&1 || true
+  # Only on removal: on an upgrade or a reinstall this runs after the new package's post, which has the module in place.
+  if command -v dkms >/dev/null 2>&1; then
+    dkms remove -m excalibur-ec -v %{version} --all >/dev/null 2>&1 || true
+  fi
 fi
 
 %postun

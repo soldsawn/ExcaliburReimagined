@@ -1,5 +1,5 @@
 # Builds the Linux package: dist\ExcaliburReimagined-<version>-linux-x64.tar.gz (one self-contained excalibur-reimagined binary,
-# install.sh, uninstall.sh, BENI-OKU.txt). Usage:  powershell -ExecutionPolicy Bypass -File tools\scripts\make-linux.ps1
+# install.sh, uninstall.sh, BENI-OKU.txt, the excalibur-ec module source and VERSION for install.sh). Usage:  powershell -ExecutionPolicy Bypass -File tools\scripts\make-linux.ps1
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 [xml]$props = Get-Content (Join-Path $repo 'Directory.Build.props')
@@ -12,11 +12,13 @@ foreach ($d in 'obj', 'bin') { Remove-Item (Join-Path $repo "src\Excalibur.Linux
 dotnet publish (Join-Path $repo 'src\Excalibur.Linux') -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true `
     -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o $out -v q -nologo
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
-foreach ($f in 'install.sh', 'uninstall.sh', 'BENI-OKU.txt') {
+New-Item -ItemType Directory -Force (Join-Path $out 'excalibur-ec') | Out-Null
+foreach ($f in 'install.sh', 'uninstall.sh', 'BENI-OKU.txt', 'excalibur-ec\excalibur_ec.c', 'excalibur-ec\excalibur_ec.h', 'excalibur-ec\Makefile', 'excalibur-ec\dkms.conf') {
     # Linux line endings, whatever git checked out.
     $text = (Get-Content (Join-Path $repo "tools\linux\$f") -Raw -Encoding UTF8) -replace "`r`n", "`n"
     [IO.File]::WriteAllText((Join-Path $out $f), $text, (New-Object Text.UTF8Encoding $false))
 }
+[IO.File]::WriteAllText((Join-Path $out 'VERSION'), "$version`n")
 $tar = Join-Path $repo "dist\$name.tar.gz"
 if (Test-Path $tar) { Remove-Item $tar }
 tar.exe -czf $tar -C (Join-Path $repo 'dist') $name
