@@ -158,6 +158,59 @@ public class GraphicsSwitcherTests
         Assert.Equal(1, _restarts);
     }
 
+    [Theory]
+    [InlineData(GraphicsMode.Hybrid)]
+    [InlineData(GraphicsMode.Discrete)]
+    public void A_model_that_changes_by_restart_takes_Integrated_with_a_restart_and_the_GPU_is_left_alone(GraphicsMode started)
+    {
+        (_bios.Model, _bios.Mode) = (66, started);
+        _switcher.Switch(GraphicsMode.Integrated, "window");
+        Assert.Equal(GraphicsMode.Integrated, _bios.LastSet);
+        Assert.Equal(new GraphicsSwitchState(false, GraphicsMode.Integrated, RestartPending: true), _switcher.State);
+        Assert.Equal(1, _restarts);
+        Assert.Empty(_calls);
+        Assert.Equal(0, _gpu.Disables);
+
+        _switcher.Switch(started, "window"); // changed their mind before the restart
+        Assert.Equal(started, _bios.LastSet);
+        Assert.False(_switcher.State.RestartPending);
+        Assert.Equal(1, _restarts);
+    }
+
+    [Fact]
+    public void A_model_that_changes_by_restart_leaves_Integrated_with_a_restart()
+    {
+        (_bios.Model, _bios.Mode) = (66, GraphicsMode.Integrated);
+        _switcher.Switch(GraphicsMode.Hybrid, "window");
+        Assert.Equal(GraphicsMode.Hybrid, _bios.LastSet);
+        Assert.Equal(1, _restarts);
+        Assert.Equal(0, _gpu.Enables);
+    }
+
+    [Fact]
+    public void A_model_that_changes_by_restart_refuses_under_BitLocker_and_Integrated_with_an_HDMI_cable_in()
+    {
+        (_bios.Model, _bios.HdmiConnected) = (66, true);
+        _switcher.Switch(GraphicsMode.Integrated, "window");
+        Assert.Equal("graphics_hdmi", _switcher.State.ErrorCode);
+        (_bitLocker, _bios.HdmiConnected) = (true, false);
+        _switcher.Switch(GraphicsMode.Integrated, "window");
+        Assert.Equal("graphics_bitlocker", _switcher.State.ErrorCode);
+        Assert.Null(_bios.LastSet);
+        Assert.Equal(0, _restarts);
+    }
+
+    [Fact]
+    public void A_BIOS_that_does_not_take_Integrated_is_logged_with_what_it_reports()
+    {
+        var deaf = new GraphicsModeMonitor(() => new GraphicsReading(GraphicsMode.Hybrid, false, 49), _log.Add);
+        var switcher = new GraphicsSwitcher(deaf, new GraphicsModeWriter(_bios), _gpu, () => { }, () => { }, _log.Add);
+        switcher.Switch(GraphicsMode.Integrated, "window");
+        Assert.Equal("graphics_not_set", switcher.State.ErrorCode);
+        Assert.True(_gpu.Enabled);
+        Assert.Contains(_log, l => l.Contains("it still reports Hybrid, model 49"));
+    }
+
     [Fact]
     public void A_second_change_waits_for_the_first()
     {

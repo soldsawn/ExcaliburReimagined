@@ -41,7 +41,7 @@ public sealed class GraphicsModeWriter(ISmiChannel firmware)
 }
 
 /// <summary>Where a change stands: running, or how the last one ended.</summary>
-/// <param name="RestartPending">The BIOS has been told a mode that starts with the next boot (Discrete, or Hybrid from Discrete).</param>
+/// <param name="RestartPending">The BIOS has been told a mode that starts with the next boot (Discrete, or Hybrid from Discrete; any on a <see cref="GraphicsReading.ByRestart"/> model).</param>
 public sealed record GraphicsSwitchState(bool Busy, GraphicsMode? Target, string? ErrorCode = null, string? Error = null,
     bool RestartAdvised = false, bool RestartPending = false);
 
@@ -60,6 +60,7 @@ public sealed record GraphicsSwitchState(bool Busy, GraphicsMode? Target, string
 /// Integrated, the BIOS told, then <paramref name="restart"/>. Leaving a Discrete boot is Hybrid and a restart; choosing
 /// Hybrid before the restart takes Discrete back. The user said Discrete worked on this machine with the stock software
 /// (its internal screen stayed on), so there is no automatic way back.
+/// On a <see cref="GraphicsReading.ByRestart"/> model every change is only told to the BIOS and starts with the next boot.
 /// <paramref name="integrated"/> false refuses Integrated (Linux: the GPU cannot be switched off while the system runs).
 /// </summary>
 public sealed class GraphicsSwitcher(GraphicsModeMonitor monitor, GraphicsModeWriter writer, IGpuDevices devices,
@@ -98,7 +99,8 @@ public sealed class GraphicsSwitcher(GraphicsModeMonitor monitor, GraphicsModeWr
         string? code = null, error = null;
         try
         {
-            if (target == GraphicsMode.Integrated) ToIntegrated(source);
+            if (Fresh(source) is { ByRestart: true } now) ByRestart(target, now, source);
+            else if (target == GraphicsMode.Integrated) ToIntegrated(source);
             else if (target == GraphicsMode.Hybrid) ToHybrid(source);
             else ToDiscrete(source);
         }
@@ -133,6 +135,29 @@ public sealed class GraphicsSwitcher(GraphicsModeMonitor monitor, GraphicsModeWr
         return monitor.Current ?? throw new GraphicsException("graphics_unsupported", "This BIOS does not report the graphics mode.");
     }
 
+    /// <summary>The stock software's way on these models: no device is switched off, the BIOS is told, Windows restarts.</summary>
+    private void ByRestart(GraphicsMode target, GraphicsReading now, string source)
+    {
+        if (now.Mode == target)
+        {
+            if (_pending is null) return;
+            writer.Set(target);
+            log($"graphics: {_pending} taken back before the restart ({source})");
+            _pending = null;
+            return;
+        }
+        if (target == GraphicsMode.Integrated && now.HdmiConnected)
+            throw new GraphicsException("graphics_hdmi", "An HDMI cable is in (the port is on the NVIDIA GPU).");
+        if (_pending != target)
+        {
+            RefuseUnderBitLocker();
+            log($"graphics: {target} from the next boot ({source}); restarting");
+            writer.Set(target);
+            _pending = target;
+        }
+        Restart();
+    }
+
     private void ToIntegrated(string source)
     {
         var now = Fresh(source);
@@ -151,20 +176,21 @@ public sealed class GraphicsSwitcher(GraphicsModeMonitor monitor, GraphicsModeWr
             resumeGpu();
             throw;
         }
-        bool taken;
+        string? refused = null;
         try
         {
             writer.Set(GraphicsMode.Integrated);
-            taken = Fresh(source).Mode == GraphicsMode.Integrated;
+            var after = Fresh(source);
+            if (after.Mode != GraphicsMode.Integrated) refused = $"it still reports {after.Mode}, model {after.Model}";
         }
-        catch (GraphicsException) { taken = false; }
-        if (!taken)
+        catch (GraphicsException ex) { refused = ex.Message; }
+        if (refused is not null)
         {
             TryEnable();
             try { writer.Set(GraphicsMode.Hybrid); }
             catch (GraphicsException ex) { log($"graphics: Hybrid could not be written back: {ex.Message}"); }
             resumeGpu();
-            throw new GraphicsException("graphics_not_set", "The BIOS did not take Integrated; the NVIDIA GPU is back on.");
+            throw new GraphicsException("graphics_not_set", $"The BIOS did not take Integrated ({refused}); the NVIDIA GPU is back on.");
         }
         log("graphics: Integrated (NVIDIA GPU off)");
     }

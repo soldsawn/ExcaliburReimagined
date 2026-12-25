@@ -43,9 +43,10 @@ public static class FanPipe
     ///     graphics_restart_pending; RestartAdvised; RestartPending = a mode that starts with the next boot),
     ///     setGraphicsMode(graphicsMode) (starts it; Discrete, and Hybrid from a Discrete start, restart Windows; the outcome
     ///     shows in the status).
+    /// 16: + status GraphicsByRestart (this model restarts Windows for every graphics mode change, Integrated too).
     /// New fields are optional both ways, so an older client still works against a newer service.
     /// </summary>
-    public const int ProtocolVersion = 15;
+    public const int ProtocolVersion = 16;
 
     public const string Name = "ExcaliburFan";
     /// <summary>The --simulate instance, so it can run beside the real service.</summary>
@@ -188,7 +189,8 @@ public sealed record FanStatusDto(
     string? AppProgram = null,
     FanWritePath WritePath = FanWritePath.Ec,
     Excalibur.Core.Graphics.GraphicsMode? GraphicsMode = null,
-    Excalibur.Core.Graphics.GraphicsSwitchState? GraphicsSwitch = null)
+    Excalibur.Core.Graphics.GraphicsSwitchState? GraphicsSwitch = null,
+    bool GraphicsByRestart = false)
 {
     public static FanStatusDto From(FanStatus s, bool simulated, DateTimeOffset startedAt)
     {

@@ -14,7 +14,15 @@ public enum GraphicsMode
 }
 
 /// <summary>What the BIOS reports: the mode, and whether a cable is in the HDMI port (wired to the NVIDIA GPU).</summary>
-public sealed record GraphicsReading(GraphicsMode Mode, bool HdmiConnected);
+/// <param name="Model">The BIOS's model number (GET 0x0201 A2; 49 = G870 with CQ141 / CQ212), 0 when it gives none.</param>
+public sealed record GraphicsReading(GraphicsMode Mode, bool HdmiConnected, uint Model = 0)
+{
+    /// <summary>
+    /// The stock Control Center's "new VGA mode" models (its list: 52-71): the BIOS itself switches the GPUs, so every
+    /// change, Integrated too, starts with the next boot and the NVIDIA GPU is never switched off in Windows.
+    /// </summary>
+    public bool ByRestart => Model >= 52;
+}
 
 /// <summary>
 /// Reads the graphics mode with GET 0x0203 (DSDT GWMI.WSAA, the same on BIOS CQ141 and CQ212): A2 = the mode, from the
@@ -26,9 +34,17 @@ public sealed record GraphicsReading(GraphicsMode Mode, bool HdmiConnected);
 public sealed class GraphicsModeReader(ISmiChannel firmware)
 {
     public const ushort Function = 0x0203;
+    public const ushort ModelFunction = 0x0201;
+
+    private uint? _model; // does not change while running
 
     /// <summary>The reading, or null when this firmware does not answer it (a G770 echoes the request, A2 = 0).</summary>
-    public GraphicsReading? Read() => Parse(firmware.Execute(SmiCommand.Get(Function)));
+    public GraphicsReading? Read()
+    {
+        if (Parse(firmware.Execute(SmiCommand.Get(Function))) is not { } reading) return null;
+        _model ??= firmware.Execute(SmiCommand.Get(ModelFunction)).A2;
+        return reading with { Model = _model.Value };
+    }
 
     public static GraphicsReading? Parse(SmiCommand reply) =>
         reply.A2 is >= 1 and <= 3 ? new GraphicsReading((GraphicsMode)reply.A2, reply.A3 == 1) : null;
@@ -57,8 +73,10 @@ public sealed class GraphicsModeMonitor(Func<GraphicsReading?> read, Action<stri
             log($"graphics: mode not read ({why}): {ex.Message}");
             return;
         }
+        bool first;
         lock (_gate)
         {
+            first = !_answered;
             bool same = _answered && now?.Mode == Current?.Mode;
             _answered = true;
             Current = now;
@@ -66,7 +84,7 @@ public sealed class GraphicsModeMonitor(Func<GraphicsReading?> read, Action<stri
         }
         log(now is null
             ? $"graphics: this BIOS does not report the graphics mode ({why})"
-            : $"graphics: {now.Mode} ({why})");
+            : $"graphics: {now.Mode} ({why})" + (first && now.Model != 0 ? $", model {now.Model}" : ""));
     }
 
     // WMI's failures (a stalled call is an InvalidOperationException); anything else is a bug and is not hidden.

@@ -27,6 +27,7 @@ internal sealed class DisplayPage : UserControl
         "Fan denetleyicisinin ekran kartı sıcaklığını yeniden görmesi için bilgisayarı bir kez uyutup uyandırın ya da yeniden başlatın. O zamana kadar fanlar sıcaklığı NVIDIA sürücüsünden alır.", "Caption", top: 4);
     private readonly TextBlock _gpuFromDiscrete = InfoPage.Text(
         "Harici moddan Dahili'ye doğrudan geçilemez. Önce Hibrit'i seçin; bilgisayar yeniden başladıktan sonra Dahili'yi seçebilirsiniz.", "Caption", top: 4);
+    private readonly TextBlock _gpuIntegratedNote = InfoPage.Text("", "Caption", top: 2);
     private readonly Dictionary<GraphicsMode, RadioButton> _gpuButtons = [];
     private readonly FanConnection _connection;
     private bool _loading, _rendering;
@@ -75,7 +76,7 @@ internal sealed class DisplayPage : UserControl
                     GraphicsButtons(),
                     _gpuFromDiscrete, _gpuError, _gpuRestart,
                     InfoPage.Text("• Hibrit: iki ekran kartı birlikte; NVIDIA kartı yalnız gerektiğinde çalışır. Önerilen.", "Caption", top: 6),
-                    InfoPage.Text("• Dahili: yalnız Intel; NVIDIA kartı kapanır, pil daha uzun gider. HDMI çıkışı çalışmaz; HDMI kablosu takılınca kendiliğinden Hibrit'e dönülür.", "Caption", top: 2),
+                    _gpuIntegratedNote,
                     InfoPage.Text("• Harici: yalnız NVIDIA; oyunlarda en yüksek hız, pil daha kısa. Geçişte ve dönüşte bilgisayar yeniden başlar.", "Caption", top: 2)),
             },
         };
@@ -129,6 +130,10 @@ internal sealed class DisplayPage : UserControl
     {
         bool startedDiscrete = _connection.Status?.GraphicsMode == GraphicsMode.Discrete;
         bool pending = _connection.Status?.GraphicsSwitch?.RestartPending == true;
+        if (_connection.Status?.GraphicsByRestart == true)
+            return mode == _connection.Status.GraphicsMode || ConfirmDialog.Ask(this, $"{GraphicsLabel(mode)} moda geç",
+                "Bilgisayar birkaç saniye içinde yeniden başlayacak; açık işlerinizi şimdi kaydedin. Bu açılış normalden uzun sürebilir (1-2 dakika): bilgisayar bir kez kapanıp açılabilir. Bir süre görüntü gelmezse güç düğmesine basın.",
+                "Kaydettim, yeniden başlat");
         if (mode == GraphicsMode.Integrated && !startedDiscrete)
             return ConfirmDialog.Ask(this, "Dahili moda geç",
                 "NVIDIA ekran kartı kapanacak; açık oyun ya da ekran kartını kullanan programlar kapanabilir. Kaydedilmemiş işleriniz varsa önce kaydedin.",
@@ -155,8 +160,12 @@ internal sealed class DisplayPage : UserControl
             : busy ? $"{GraphicsName(sw!.Target!.Value)} moduna geçiliyor, birkaç saniye sürer…"
             : sw is { RestartPending: true, Target: { } next } ? $"Şu an: {GraphicsName(mode)} · yeniden başlayınca {GraphicsName(next)}"
             : $"Şu an: {GraphicsName(mode)}";
+        bool byRestart = s?.GraphicsByRestart == true;
+        _gpuIntegratedNote.Text = byRestart
+            ? "• Dahili: yalnız Intel; NVIDIA kartı kapanır, pil daha uzun gider. HDMI çıkışı çalışmaz. Bu modelde her geçişte bilgisayar yeniden başlar."
+            : "• Dahili: yalnız Intel; NVIDIA kartı kapanır, pil daha uzun gider. HDMI çıkışı çalışmaz; HDMI kablosu takılınca kendiliğinden Hibrit'e dönülür.";
         // Started in Discrete, the BIOS takes Integrated only after a Hybrid restart (GraphicsSwitcher: graphics_discrete).
-        bool startedDiscrete = s?.GraphicsMode == GraphicsMode.Discrete;
+        bool startedDiscrete = s?.GraphicsMode == GraphicsMode.Discrete && !byRestart;
         _rendering = true;
         foreach (var (m, b) in _gpuButtons)
         {
@@ -188,6 +197,13 @@ internal sealed class DisplayPage : UserControl
         "graphics_restart" => "Mod kaydedildi ama bilgisayar yeniden başlatılamadı; kendiniz yeniden başlatın.",
         "graphics_restart_pending" => "Başka bir mod yeniden başlatmayı bekliyor; önce bilgisayarı yeniden başlatın.",
         _ => error is null ? "Mod değiştirilemedi." : $"Mod değiştirilemedi ({error}).",
+    };
+
+    private static string GraphicsLabel(GraphicsMode mode) => mode switch
+    {
+        GraphicsMode.Integrated => "Dahili",
+        GraphicsMode.Discrete => "Harici",
+        _ => "Hibrit",
     };
 
     private static string GraphicsName(GraphicsMode mode) => mode switch

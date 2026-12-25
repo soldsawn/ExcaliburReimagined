@@ -248,5 +248,6 @@ public sealed class FanCommandHandler(
             Battery = BatteryStatusDto.From(battery.Live(), battery.Health, batteryRecorder.Last, batteryEstimates.All, batteryEstimates.Idle),
             GraphicsMode = graphics?.Current?.Mode,
             GraphicsSwitch = graphicsSwitch?.State is { Target: not null } gs ? gs : null,
+            GraphicsByRestart = graphics?.Current?.ByRestart ?? false,
         };
 }

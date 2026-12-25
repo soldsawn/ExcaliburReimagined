@@ -8,7 +8,8 @@ namespace Excalibur.FanService;
 /// 5 s after a wake, and 3 s after the firmware's HDMI event (GMC_WMIEvent byte 1 = 4; raised when a cable goes in, not out; 3 s = the EC
 /// quiet spell every firmware event starts). Runs apart from the fan loop: a slow firmware call can only delay it.
 /// Started in Integrated, NVML stays closed (the GPU is off). An HDMI cable going in while Integrated brings Hybrid back,
-/// as the stock software does (the port is on the NVIDIA GPU). After a wake in Integrated the read also writes the EC's GFXT
+/// as the stock software does (the port is on the NVIDIA GPU); not on a model that changes by restart: nothing restarts
+/// Windows unasked. After a wake in Integrated the read also writes the EC's GFXT
 /// back to 0 (the BIOS sets it to 1 on waking).
 /// </summary>
 public sealed class GraphicsWorker(GraphicsModeMonitor graphics, GraphicsSwitcher switcher, PowerSignal signal, FanRuntime runtime, Excalibur.Core.Fan.FanFileLog fileLog, ILogger<GraphicsWorker> logger) : BackgroundService
@@ -44,7 +45,7 @@ public sealed class GraphicsWorker(GraphicsModeMonitor graphics, GraphicsSwitche
                 _why = null;
                 await Task.Run(() => graphics.Refresh(why), stoppingToken);
                 if (why == "wake") switcher.Woke();
-                if (why == "HDMI" && graphics.Current is { Mode: GraphicsMode.Integrated, HdmiConnected: true })
+                if (why == "HDMI" && graphics.Current is { Mode: GraphicsMode.Integrated, HdmiConnected: true, ByRestart: false })
                 {
                     fileLog.Write(DateTimeOffset.Now, "graphics: HDMI cable in while Integrated, back to Hybrid");
                     switcher.Start(GraphicsMode.Hybrid, "HDMI");

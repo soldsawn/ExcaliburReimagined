@@ -8,7 +8,12 @@ public class GraphicsModeTests
     private sealed class Firmware(SmiCommand reply) : ISmiChannel
     {
         public SmiCommand? Sent;
-        public SmiCommand Execute(SmiCommand request) { Sent = request; return reply; }
+        public SmiCommand Execute(SmiCommand request)
+        {
+            if (request.A1 == GraphicsModeReader.ModelFunction) return new SmiCommand { A2 = 49 };
+            Sent = request;
+            return reply;
+        }
     }
 
     [Theory]
@@ -18,7 +23,7 @@ public class GraphicsModeTests
     public void The_reply_gives_the_mode_and_the_HDMI_cable(uint a2, uint a3, GraphicsMode mode, bool hdmi)
     {
         var fw = new Firmware(new SmiCommand { A2 = a2, A3 = a3, A4 = a2 });
-        Assert.Equal(new GraphicsReading(mode, hdmi), new GraphicsModeReader(fw).Read());
+        Assert.Equal(new GraphicsReading(mode, hdmi, 49), new GraphicsModeReader(fw).Read());
         Assert.Equal(SmiCommand.OpGet, fw.Sent!.Value.A0);
         Assert.Equal((ushort)0x0203, fw.Sent.Value.A1);
     }
@@ -28,6 +33,15 @@ public class GraphicsModeTests
     [InlineData(4u)]
     public void A_reply_without_a_mode_is_not_supported(uint a2)
         => Assert.Null(GraphicsModeReader.Parse(new SmiCommand { A2 = a2 }));
+
+    [Theory]
+    [InlineData(0u, false)]
+    [InlineData(49u, false)]
+    [InlineData(51u, false)]
+    [InlineData(52u, true)]
+    [InlineData(71u, true)]
+    public void The_model_says_whether_changes_need_a_restart(uint model, bool byRestart)
+        => Assert.Equal(byRestart, new GraphicsReading(GraphicsMode.Hybrid, false, model).ByRestart);
 
     [Fact]
     public void The_monitor_logs_the_first_answer_and_mode_changes_only()
