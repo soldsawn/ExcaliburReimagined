@@ -43,20 +43,57 @@ internal sealed class LinuxEc : IDisposable
     /// <summary>Why the EC cannot be written, or null: Secure Boot's lockdown, the module, its write switch.</summary>
     public static string? Problem()
     {
-        // The tar.gz install has no module: only turning Secure Boot off helps there.
-        if (LockdownActive() && !Directory.Exists("/var/lib/dkms/excalibur-ec"))
-            return "Secure Boot açık (çekirdek kilitli): Linux bu modda EC'ye yazmaya izin vermiyor. .deb paketini kurun "
-                + "(Secure Boot'la çalışan modülü içerir) ya da BIOS'ta (açılışta F2 > Security) Secure Boot'u kapatın.";
+        if (LockdownActive() && !ModuleInstalled())
+            return "Secure Boot açık (çekirdek kilitli): Linux bu modda EC'ye yazmaya izin vermiyor. .deb / .rpm paketini kurun "
+                + "(Secure Boot'la çalışan excalibur_ec modülünü içerir) ya da BIOS'ta (açılışta F2 > Security) Secure Boot'u kapatın.";
         if (LockdownActive())
             return "Secure Boot açık ve uygulamanın modülü yüklü değil. Modülün anahtarını bir kez onaylayın: terminalde "
-                + "'sudo mokutil --import /var/lib/shim-signed/mok/MOK.der' yazıp bir parola belirleyin (yazarken ekranda "
+                + $"'sudo mokutil --import {FindMokCert()}' yazıp bir parola belirleyin (yazarken ekranda "
                 + "hiçbir şey görünmez, aynı parolayı iki kez yazın), bilgisayarı yeniden başlatın, mavi ekranda "
                 + "Enroll MOK > Continue > Yes seçip parolayı girin. Ya da BIOS'ta (açılışta F2 > Security) Secure Boot'u kapatın.";
         if (!File.Exists(IoPath))
-            return "ec_sys modülü yüklü değil. Kurulum betiği yükler; elle: sudo modprobe ec_sys write_support=1";
+            return ModuleInstalled()
+                ? "excalibur_ec modülü yüklü değil. Düzeltmek için: sudo modprobe excalibur_ec (ya da yeniden başlatın)"
+                : "EC erişim modülü (excalibur_ec veya ec_sys) yüklü değil. Fedora'da ec_sys çekirdekte yoktur; "
+                    + "paketi (.rpm / .deb) kurun veya install.sh ile excalibur_ec modülünü yükleyin.";
         if (File.Exists(WriteSupportPath) && File.ReadAllText(WriteSupportPath).Trim() is not ("Y" or "1"))
             return "ec_sys yazma kapalı yüklenmiş. Düzeltmek için: sudo modprobe -r ec_sys && sudo modprobe ec_sys write_support=1";
         return null;
+    }
+
+    private static bool ModuleInstalled()
+    {
+        if (Directory.Exists("/var/lib/dkms/excalibur-ec")) return true;
+        try
+        {
+            string kver = File.ReadAllText("/proc/sys/kernel/osrelease").Trim();
+            string modulesDir = $"/lib/modules/{kver}";
+            if (Directory.Exists(modulesDir))
+            {
+                foreach (var sub in new[] { "updates/dkms", "extra", "updates" })
+                {
+                    string dir = Path.Combine(modulesDir, sub);
+                    if (Directory.Exists(dir) && Directory.EnumerateFiles(dir, "excalibur_ec.ko*").Any())
+                        return true;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return false;
+    }
+
+    private static string FindMokCert()
+    {
+        foreach (var path in new[]
+        {
+            "/var/lib/shim-signed/mok/MOK.der",
+            "/var/lib/dkms/mok.pub",
+            "/etc/pki/akmods/certs/public_key.der",
+        })
+        {
+            if (File.Exists(path)) return path;
+        }
+        return "/var/lib/dkms/mok.pub";
     }
 
     /// <summary>True when the kernel runs locked down (Secure Boot): "[none]" means not.</summary>

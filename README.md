@@ -55,7 +55,7 @@ Orijinal Excalibur Control Center bazen yavaş açılır, arka planda gereksiz k
 - 🧹 **Casper Programlarını Kapatma:** Control Center'ın arka planda çalışan sürücüsü, açılış görevleri ve programları tek tuşla durdurulup devre dışı bırakılır; hiçbir şey silinmez, "Geri al" eski hâline döndürür (Ayarlar). Fan denetleyicisini kullanan başka programlar (NoteBook FanControl, WinRing0) uyarı olarak gösterilir.
 - ⌨️ **Kısayol Tuşları:** Her yerden fan profilini (Ctrl+Alt+F) ve güç modunu (Ctrl+Alt+M) değiştirme, pencereyi açma (Ctrl+Alt+E); birleşimler Ayarlar'dan değiştirilebilir.
 - 🖥️ **Ekran Kartı Modu:** Hibrit (Intel + NVIDIA), Dahili (yalnız Intel; NVIDIA kartı kapanır, pil daha uzun gider) ve Harici (yalnız NVIDIA; dizüstünün ekran anahtarıyla dahili ekran da NVIDIA'ya geçer). Hibrit ile Dahili arasında yeniden başlatma gerekmez; HDMI kablosu takılıyken Dahili'ye geçilmez (HDMI çıkışı NVIDIA'ya bağlı), Dahili'deyken kablo takılınca kendiliğinden Hibrit'e dönülür. Harici'ye geçiş ve dönüş bilgisayarı yeniden başlatır; BIOS ekranı taşırken bu açılış 1-2 dakika sürer, bilgisayar bir kez kapanıp açılabilir. BitLocker açıkken Harici'ye geçilmez. Yöntem orijinal Control Center'ın bu modeldekiyle aynıdır (Ekran sayfası).
-> **🛠️ Planlanan Özellikler:** İngilizce dil seçeneği; Linux'ta Fedora desteği.
+> **🛠️ Planlanan Özellikler:** İngilizce dil seçeneği.
 
 <a id="diğer-modeller"></a>
 ### 🧪 Diğer Modeller ve EC Sürümleri
@@ -154,7 +154,7 @@ sudo bash install.sh
 | Linux Mint, Pop!_OS, Zorin OS | ✅ Büyük olasılıkla çalışır (aynı çekirdek modülü; çekirdek 6.8 ve sonrası) |
 | Debian 12 | 🟡 Çekirdeği (6.1) modül için eski; `tar.gz` ile, Secure Boot kapalıyken denenebilir |
 | Arch, Manjaro, EndeavourOS, openSUSE | 🟡 Denenmedi |
-| Fedora | ❌ Büyük olasılıkla çalışmaz (`tar.gz` kurulumu `ec_sys` ister, Fedora çekirdeğinde yok gibi görünüyor; modül için `.rpm` henüz yok) |
+| Fedora (45, G870 / CQ212) | ✅ Denendi (`.rpm` + `excalibur_ec` DKMS, çekirdek 7.3.10, `ec_sys` gerekmez; fanlar, güç modu, klavye ışığı ve pencere çalışıyor) |
 | Bazzite, SteamOS, Fedora Silverblue | ❌ Sistem klasörleri yazılamadığı için kurulum yapılamaz |
 | systemd kullanmayan dağıtımlar | ❌ Servis kurulamaz |
 
@@ -162,7 +162,7 @@ Windows ile birlikte kullanıyorsanız Linux'ta bir kez `sudo timedatectl set-lo
 
 Desteklenmeyen bir dağıtımda hiçbir şey bozulmaz: uygulama EC'ye ulaşamazsa fanlara dokunmaz ve `exr status` nedenini söyler. Denediğiniz dağıtımın sonucunu `exr report` zip'iyle bir Issue olarak paylaşırsanız tabloyu güncelleriz.
 
-**Henüz Linux'ta olmayanlar:** ekran kartının Dahili modu; boşta klavye ışığını söndürme, program kuralları, ekran yenileme hızı ve kısayol tuşları; Fedora desteği. `tar.gz` kurulumunda (modülsüz) güç modu ekran kartının sınırını değiştirmez; ekran kartını watt sınırıyla kısabilirsiniz.
+**Henüz Linux'ta olmayanlar:** ekran kartının Dahili modu; boşta klavye ışığını söndürme, program kuralları, ekran yenileme hızı ve kısayol tuşları. `tar.gz` kurulumunda `excalibur_ec` modülü yoksa (`ec_sys` ile) güç modu ekran kartının sınırını değiştirmez; ekran kartını watt sınırıyla kısabilirsiniz.
 
 ### Kod üzerinden kurulum (geliştiriciler için)
 
@@ -449,7 +449,7 @@ Hardcoded limits ensure fans never go below 25% (30% when they are set through t
 
 **Installation:** download **`ExcaliburReimagined-<version>-setup.exe`** from the [latest release](https://github.com/soldsawn/ExcaliburReimagined/releases/latest) and run it. .NET comes inside it, and if the PawnIO driver is missing it downloads the official setup, checks its hash and installs it. Uninstall from Windows Settings > Apps (you are asked whether to keep your settings and fan history; by default they are kept). The setup is not signed, so Windows may warn about an unknown publisher (More info > Run anyway). The release also has a `-zip-kurulum.zip` with the same install as a folder (`1-Kur.cmd` / `2-Kaldir.cmd`).
 
-**Linux:** on Ubuntu/Mint/Debian install `excalibur-reimagined_<version>_amd64.deb` (`sudo apt install ./excalibur-reimagined_*_amd64.deb`); elsewhere extract `ExcaliburReimagined-<version>-linux-x64.tar.gz` and run `sudo bash install.sh`. It has the same window as on Windows (all nine pages, tray icon where the desktop supports it), a systemd service and a command line (`exr`): fan profiles and custom curves, power modes (Office only on battery), CPU/GPU watt limits, AC/battery automation, three-zone keyboard lighting, battery health/estimates, local history, EC trial and bug reports (`exr report`). The `.deb` installs our own kernel module (`excalibur_ec`, DKMS): with it the power mode goes through the BIOS's own command, so the GPU limit follows the mode as on Windows, and it works with Secure Boot after you enroll its signing key once (set a password during install, then choose Enroll MOK > Continue > Yes on the blue screen after the restart; tested on Ubuntu). The module needs kernel 6.8 or newer. With the module, the graphics mode switches between Hybrid and Discrete (Performance page or `exr gpu hibrit|harici`, restarts the machine; not yet tested on a real machine under Linux, and Integrated is not available on Linux). Without the module (the tar.gz) it uses the kernel's `ec_sys` module, which needs **Secure Boot off**, and the power mode does not change the GPU limit. Tested on Ubuntu 26.04 (G870, CQ212); likely not on Fedora (no `ec_sys`, no `.rpm` yet).
+**Linux:** on Ubuntu/Mint/Debian install `excalibur-reimagined_<version>_amd64.deb` (`sudo apt install ./excalibur-reimagined_*_amd64.deb`); elsewhere extract `ExcaliburReimagined-<version>-linux-x64.tar.gz` and run `sudo bash install.sh`. It has the same window as on Windows (all nine pages, tray icon where the desktop supports it), a systemd service and a command line (`exr`): fan profiles and custom curves, power modes (Office only on battery), CPU/GPU watt limits, AC/battery automation, three-zone keyboard lighting, battery health/estimates, local history, EC trial and bug reports (`exr report`). The `.deb` installs our own kernel module (`excalibur_ec`, DKMS): with it the power mode goes through the BIOS's own command, so the GPU limit follows the mode as on Windows, and it works with Secure Boot after you enroll its signing key once (set a password during install, then choose Enroll MOK > Continue > Yes on the blue screen after the restart; tested on Ubuntu). The module needs kernel 6.8 or newer. With the module, the graphics mode switches between Hybrid and Discrete (Performance page or `exr gpu hibrit|harici`, restarts the machine; not yet tested on a real machine under Linux, and Integrated is not available on Linux). Without the module (the tar.gz) it uses the kernel's `ec_sys` module, which needs **Secure Boot off**, and the power mode does not change the GPU limit. Tested on Ubuntu 26.04 (G870, CQ212) and Fedora 45 (G870, CQ212, kernel 7.3.10) using `.rpm` + `excalibur_ec` DKMS packaging (`tools/linux/make-rpm.sh`, no `ec_sys` needed).
 
 **From source (elevated PowerShell):**
 ```powershell
