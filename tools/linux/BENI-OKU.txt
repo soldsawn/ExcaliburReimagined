@@ -4,8 +4,8 @@ Casper Excalibur için fan kontrolü, güç modu, işlemci/ekran kartı watt sı
 - Fan profilleri (Sessiz, Dengeli, Performans, Orijinal ve özel profiller), Windows sürümüyle aynı güvenlik kuralları
   (fan en az %25; 75 °C'de en az %80, 80 °C'de %90; 80 °C'de 3 sn sürerse %100).
 - Güç modları (Ofis, Oyun, Yüksek performans; pilde otomatik Ofis kilidi) ve şarja/pile göre otomatik geçiş.
-  Linux'ta güç modu şimdilik ekran kartının watt tavanını değiştirmez (Windows'ta değiştirir); ekran kartı için
-  "exr gpu-limit" kullanın.
+  Linux'ta güç modu, `excalibur_ec` çekirdek modülü kuruluysa BIOS üzerinden ekran kartının watt tavanını da değiştirir;
+  yalnız `ec_sys` kullanılıyorsa değiştirmez (o durumda ekran kartı için "exr gpu-limit" kullanın).
 - İşlemci (PL1/PL2) ve ekran kartı watt sınırları.
 - Üç bölgeli klavye ışığı, parlaklık (0–2) ve efektler.
 - Pil sağlığı, anlık çekiş/süre tahminleri ve yerel sıcaklık/fan geçmişi.
@@ -41,7 +41,7 @@ KALDIRMA:
 
 Secure Boot açıkken çalışma excalibur_ec çekirdek modülüyle mümkündür (.deb / .rpm paketleri veya excalibur-ec içeren install.sh).
 Fedora'da ec_sys çekirdekte bulunmadığı için RPM paketi (make-rpm.sh) veya dkms + kernel-devel ile install.sh kullanın.
-Doğrulanmış EC sürümleri: P008B0, P009B0, P006B0. Diğerlerinde fanlar önce yalnız izlenir; "exr trial" ile kısa bir deneme yapılır.
+Doğrulanmış EC sürümleri: P008B0, P009B0, P006B0 (P009C0, P007B0, P00AC0, P00BC0, P003K0 diğer G870'lerde denemeyi geçti). Diğerlerinde fanlar önce yalnız izlenir; "exr trial" ile kısa bir deneme yapılır.
 Windows ile birlikte kullanıyorsanız: Linux donanım saatini UTC tutar, Windows yerel saat; Windows'a geçince saat 3 saat
 kayık görünebilir. Linux'ta bir kez: sudo timedatectl set-local-rtc 1
 
