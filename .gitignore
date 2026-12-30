@@ -42,3 +42,12 @@ kapanma/
 
 # test packages built by tools/scripts/make-test-package.ps1
 dist/
+
+# kernel module build outputs (tools/linux/excalibur-ec)
+tools/linux/excalibur-ec/*.o
+tools/linux/excalibur-ec/*.ko
+tools/linux/excalibur-ec/*.mod
+tools/linux/excalibur-ec/*.mod.c
+tools/linux/excalibur-ec/.*.cmd
+tools/linux/excalibur-ec/Module.symvers
+tools/linux/excalibur-ec/modules.order
